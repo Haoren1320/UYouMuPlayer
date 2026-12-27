@@ -109,7 +109,7 @@ async function handleApi(req, res, u) {
   if (p === '/api/filter') return json(res, 200, await SDK.filter(parseSel(qs(u).get('sel')), qs(u).get('cursor') || ''));
   if (p === '/api/playback') {
     const ep = qs(u).get('ep') || '';
-    const def = qs(u).get('def') || '720p';
+    const def = qs(u).get('def') || 'best';
     if (!ep) return json(res, 400, { error: 'missing ep' });
     const pb = await SDK.resolvePlayback(ep);
     const stream = pickStream(pb.streams, def);
@@ -123,14 +123,14 @@ async function handleApi(req, res, u) {
     });
   }
   if (p === '/api/prepare') {
-    const ep = qs(u).get('ep') || ''; const def = qs(u).get('def') || '720p';
+    const ep = qs(u).get('ep') || ''; const def = qs(u).get('def') || 'best';
     if (!ep) return json(res, 400, { error: 'missing ep' });
     let st = jobStatus(ep, def);
     if (st.state === 'idle') { prepare(ep, def); st = jobStatus(ep, def); }
     return json(res, 200, st);
   }
   if (p === '/api/media') {
-    const ep = qs(u).get('ep') || ''; const def = qs(u).get('def') || '720p';
+    const ep = qs(u).get('ep') || ''; const def = qs(u).get('def') || 'best';
     if (!ep) { res.writeHead(400); res.end('missing ep'); return; }
     let job = prepare(ep, def);
     if (job.state !== 'ready' && job.state !== 'error') {

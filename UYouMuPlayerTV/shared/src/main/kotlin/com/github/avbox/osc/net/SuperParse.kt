@@ -1,7 +1,5 @@
 package com.github.avbox.osc.net
 
-import com.umovie.core.Base64
-
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.parser.JsonParallel
 import com.github.avbox.osc.util.parser.WebViewJs
@@ -10,6 +8,7 @@ import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.nio.charset.Charset
 import java.util.ArrayList
+import java.util.Base64
 import java.util.HashMap
 import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap

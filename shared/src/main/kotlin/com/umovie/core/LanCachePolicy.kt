@@ -3,7 +3,7 @@ package com.umovie.core
 import java.io.File
 
 internal object LanCachePolicy {
-    val mediaName=Regex("(?:media\\.mp4|index\\.m3u8|part-[0-9]+\\.(?:bin|ts|m4s|mp4))")
+    val mediaName=Regex("(?:media\\.mp4|index\\.m3u8|[va]\\.m3u8|part-[0-9]+\\.(?:bin|ts|m4s|mp4|aac))")
     val coverName=Regex("cover\\.(?:jpg|png|webp|gif)")
     fun allowed(name:String)=mediaName.matches(name)||coverName.matches(name)
     fun validate(type:String,dir:File,allowLocalSidecars:Boolean=false):Long {
@@ -14,18 +14,30 @@ internal object LanCachePolicy {
             require(File(dir,"media.mp4").isFile&&files.all{it.name=="media.mp4"||coverName.matches(it.name)}){"MP4 缓存文件不完整"}
         }else{
             require(type=="hls"){"不支持的缓存类型"}
-            val index=File(dir,"index.m3u8");require(index.isFile&&index.length()<=4*1024*1024){"HLS 清单不存在或过大"}
-            val lines=index.readLines().map{it.trim()};require(lines.firstOrNull()=="#EXTM3U"&&lines.contains("#EXT-X-ENDLIST")){"只迁移已完成的 HLS 点播"}
-            var segments=0
-            for(line in lines){
-                if(line.isNotBlank()&&!line.startsWith("#")){require(Regex("part-[0-9]+\\.(?:ts|m4s|mp4)").matches(line)&&File(dir,line).isFile){"HLS 分片缺失"};segments++}
-                if(line.startsWith("#")&&line.contains("URI=",true)){
-                    val refs=Regex("(?:^|[:,])\\s*URI=\"([^\"]+)\"").findAll(line).map{it.groupValues[1]}.toList()
-                    require(refs.isNotEmpty()&&refs.all{Regex("part-[0-9]+\\.(?:bin|ts|m4s|mp4)").matches(it)&&File(dir,it).isFile}){"HLS 包含非本地资源或缺失资源"}
-                    if(line.startsWith("#EXT-X-KEY:")){require(line.startsWith("#EXT-X-KEY:METHOD=AES-128,")&&refs.all{File(dir,it).length()==16L}){"不支持的离线密钥"}}
+            fun checkPl(lines:List<String>, allowSub:Boolean){
+                require(lines.firstOrNull{it.trim()=="#EXTM3U"}!=null){"本地播放列表格式错误"}
+                var segs=0
+                for(l in lines.map{it.trim()}){
+                    if(l.isNotBlank()&&!l.startsWith("#")){
+                        val okSub = allowSub && (l=="v.m3u8"||l=="a.m3u8")
+                        require(okSub||Regex("part-[0-9]+\\.(?:ts|m4s|mp4|aac)").matches(l)&&File(dir,l).isFile){"HLS 分片缺失"}
+                        if(!okSub)segs++
+                    }
+                    if(l.startsWith("#")&&l.contains("URI=",true)){
+                        val refs=Regex("(?:^|[:,])\\s*URI=\"([^\"]+)\"").findAll(l).map{it.groupValues[1]}.toList()
+                        require(refs.all{ it=="v.m3u8"||it=="a.m3u8" || (Regex("part-[0-9]+\\.(?:bin|ts|m4s|mp4|aac)").matches(it)&&File(dir,it).isFile) }){"HLS 包含非本地资源或缺失资源"}
+                        if(l.startsWith("#EXT-X-KEY:")){require(l.startsWith("#EXT-X-KEY:METHOD=AES-128,")&&refs.all{File(dir,it).length()==16L}){"不支持的离线密钥"}}
+                    }
                 }
+                require(segs>0){"没有已完成分片"}
             }
-            require(segments>0){"没有已完成分片"}
+            val index=File(dir,"index.m3u8");require(index.isFile&&index.length()<=4*1024*1024){"HLS 清单不存在或过大"}
+            val idxLines=index.readLines().map{it.trim()}
+            require(idxLines.contains("#EXT-X-ENDLIST")||idxLines.any{it=="v.m3u8"}){"只迁移已完成的 HLS 点播"}
+            if(idxLines.any{it=="v.m3u8"}) {
+                listOf("v.m3u8","a.m3u8").forEach { sub -> val sf=File(dir,sub); if(sf.isFile) checkPl(sf.readLines().map{it.trim()}, false) }
+                require(idxLines.any{it=="v.m3u8"}&&idxLines.contains("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"um-audio\",NAME=\"audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a.m3u8\"")||File(dir,"a.m3u8").isFile){"分离音轨清单不完整"}
+            } else checkPl(idxLines, false)
         }
         return files.filter{mediaName.matches(it.name)}.sumOf{it.length()}
     }

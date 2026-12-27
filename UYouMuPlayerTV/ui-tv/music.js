@@ -178,7 +178,34 @@
   .mp-feat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 10px 4px; border-radius: 16px; border: 1px solid var(--line); background: rgba(125,135,155,.07); color: var(--text); font-size: 11.5px; cursor: pointer; }
   .mp-feat svg { width: 20px; height: 20px; }
   .mp-feat.active { color: #FB7299; border-color: rgba(251,114,153,.35); background: rgba(251,114,153,.1); }
-  `;
+    .md-page { background: var(--bg); }
+  .md-hero { position: relative; overflow: hidden; padding: 0 18px 20px; text-align: center; background: radial-gradient(circle at 50% 0%, rgba(251,114,153,.20), transparent 64%), linear-gradient(180deg, rgba(251,114,153,.09), transparent 100%); }
+  .md-hero::after { content:""; position:absolute; left:20px; right:20px; bottom:0; height:1px; background:rgba(125,135,155,.12); }
+  .md-topbar { padding: 12px 0 4px; margin-bottom: 4px; }
+  .md-disc-wrap { width: min(40vw, 168px); margin: 10px auto 16px; border-radius: 18px; box-shadow: 0 18px 38px rgba(251,114,153,.24), 0 4px 12px rgba(0,0,0,.08); border: 3px solid rgba(255,255,255,.7); }
+  .md-title { font-size: 20px; font-weight: 800; line-height: 1.35; padding: 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .md-sub { margin-top: 6px; font-size: 13.5px; color: var(--text2); font-weight: 500; }
+  .md-pills { margin-top: 10px; gap: 7px; }
+  .md-pills span { padding: 4px 10px; border-radius: 8px; font-size: 11.5px; background: rgba(251,114,153,.11); color: #d9436f; font-weight: 700; }
+  html[data-theme="dark"] .md-pills span, html.dark .md-pills span, body.dark .md-pills span { color: #ff8ab0; background: rgba(251,114,153,.2); }
+  .md-actions { margin-top: 16px; gap: 10px; }
+  .md-play-main { height: 44px; max-width: 230px; font-size: 15px; border-radius: 22px; box-shadow: 0 8px 20px rgba(251,114,153,.28); }
+  .md-act-circle { width: 42px; height: 42px; border-radius: 12px; }
+  .md-body { padding: 14px 14px 28px; gap: 12px; }
+  .md-card { border-radius: 14px; padding: 14px 15px; border: 1px solid rgba(125,135,155,.12); box-shadow: 0 2px 10px rgba(0,0,0,.02); }
+  .md-card-head { margin-bottom: 8px; }
+  .md-card-head strong { font-size: 15px; }
+  .md-desc { font-size: 13px; line-height: 1.7; color: var(--text2); cursor: pointer; }
+  .md-desc.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+  .md-desc-more { border: 0; background: transparent; color: #FB7299; font-size: 12.5px; font-weight: 700; padding: 4px 8px; border-radius: 8px; cursor: pointer; flex: none; }
+  .md-desc-more:active { background: rgba(251,114,153,.1); }
+  .md-tool-btn { border-radius: 8px; font-size: 12px; padding: 5px 10px; }
+  .md-search { border-radius: 10px; height: 36px; margin-bottom: 8px; background: rgba(125,135,155,.07); border-color: transparent; }
+  .md-track-list { max-height: 460px; gap: 2px; }
+  .md-track-row { border-radius: 10px; padding: 10px 8px; }
+  .md-track-idx { width: 26px; height: 26px; border-radius: 7px; font-size: 11.5px; }
+
+`;
   function ensureCss() {
     if (document.getElementById("ym-music-css")) return;
     var s = document.createElement("style"); s.id = "ym-music-css"; s.textContent = CSS;
@@ -241,19 +268,23 @@
 
       function render() {
         var d = st.drama || {}, cover = d.cover || d.coverUrl || d.pic || "";
-        var artist = d.author || d.director || d.artist || d.actor || d.actors || d.mainland || "";
+        var heroTitle = String(d.title || d.name || "音乐详情");
+        var artist = String(d.author || d.director || d.artist || d.actor || d.actors || d.mainland || "").trim();
+        var subRaw = String(artist || d.subtitle || "").trim();
+        var subTxt = (subRaw && subRaw !== heroTitle.trim()) ? subRaw : (isBook ? "有声听书 · 精选内容" : "优幕音乐 · 精选曲库");
+        var descTxt = String(d.desc || d.intro || d.summary || "暂无简介");
         root.innerHTML = '<div class="md-page">' +
           '<div class="md-hero">' +
-            (cover ? '<div class="md-hero-bg" style="background-image:url(\'' + esc(px(cover, d.coverReferer || "")) + '\')"></div>' : '') +
+            (cover ? '<div class="md-hero-bg" style="background-image:url(\'' + esc(px(cover, d.coverReferer || "")) + '\');opacity:.18"></div>' : '') +
             '<div class="md-topbar"><button type="button" class="icon-btn" id="md-back">' + icon("back") + '</button><span class="md-title-top">' + (isBook ? "听书详情" : "音乐详情") + '</span></div>' +
             '<div class="md-disc-wrap" id="md-cover"></div>' +
-            '<div class="md-title">' + esc(d.title || d.name || "加载中…") + '</div>' +
-            '<div class="md-sub">' + esc(artist || d.subtitle || d.descShort || (isBook ? "有声内容" : "优幕音乐")) + '</div>' +
+            '<div class="md-title">' + esc(heroTitle) + '</div>' +
+            '<div class="md-sub">' + esc(subTxt) + '</div>' +
             '<div class="md-pills">' + (d.year || d.onlineDate ? '<span>' + esc(d.year || String(d.onlineDate).slice(0, 4)) + '</span>' : '') + (d.area || d.country ? '<span>' + esc(d.area || d.country) + '</span>' : '') + '<span>' + (isBook ? "共 " : "") + (st.loading ? "…" : st.chapters.length) + (isBook ? " 集" : " 首曲目") + '</span><span>' + (isBook ? "有声听书" : "音乐") + '</span></div>' +
             '<div class="md-actions" id="md-actions"></div>' +
           '</div>' +
           '<div class="md-body">' +
-            (d.desc || d.intro || d.summary ? '<div class="md-card"><div class="md-card-head"><strong>简介</strong></div><div class="md-desc">' + esc(d.desc || d.intro || d.summary) + '</div></div>' : '') +
+            '<div class="md-card"><div class="md-card-head"><strong>简介</strong><button type="button" class="md-desc-more" id="md-desc-more">' + (st.descOpen ? "收起" : "展开全部") + '</button></div><div class="md-desc' + (st.descOpen ? "" : " clamp") + '" id="md-desc-body" title="点击展开 / 收起">' + esc(descTxt) + '</div></div>' +
             '<div class="md-card">' +
               '<div class="md-card-head"><div><strong>' + (isBook ? "剧集选集" : "曲目列表") + '</strong><small id="md-count"></small></div><button type="button" class="md-tool-btn" id="md-rev">' + (st.reverse ? "正序" : "倒序") + '</button></div>' +
               '<input class="md-search" type="search" placeholder="搜索' + (isBook ? "集名" : "曲名") + '…" value="' + esc(st.q) + '">' +
@@ -262,9 +293,17 @@
           '</div></div>';
         var cov = root.querySelector("#md-cover");
         if (cover) { var im = document.createElement("img"); im.src = px(cover, d.coverReferer || ""); im.alt = ""; im.referrerPolicy = "no-referrer"; cov.appendChild(im); }
-        else cov.innerHTML = '<div class="md-disc-fallback">' + esc(String(d.title || d.name || "♪").slice(0, 1)) + '</div>';
+        else cov.innerHTML = '<div class="md-disc-fallback">' + esc(String(heroTitle).slice(0, 1)) + '</div>';
         root.querySelector("#md-back").onclick = function () { Router.back(); };
         root.querySelector("#md-rev").onclick = function () { st.reverse = !st.reverse; render(); };
+        function toggleDesc() {
+          st.descOpen = !st.descOpen;
+          var b = root.querySelector("#md-desc-body"), btn = root.querySelector("#md-desc-more");
+          if (b) b.classList.toggle("clamp", !st.descOpen);
+          if (btn) btn.textContent = st.descOpen ? "收起" : "展开全部";
+        }
+        root.querySelector("#md-desc-more").onclick = function (e) { e.stopPropagation(); toggleDesc(); };
+        root.querySelector("#md-desc-body").onclick = function () { toggleDesc(); };
         var si = root.querySelector(".md-search");
         si.oninput = function () { st.q = si.value; drawTracks(); };
         root.querySelector("#md-count").textContent = "共 " + st.chapters.length + (isBook ? " 集" : " 首");
@@ -445,30 +484,87 @@
         } catch (_) {}
       }
 
+      function stopHls() {
+        if (st._hlsInst) { try { st._hlsInst.destroy(); } catch (_) {} st._hlsInst = null; }
+      }
+      function clearStartWatchdog() {
+        if (st._startTimer) { clearTimeout(st._startTimer); st._startTimer = null; }
+      }
       function playIndex(i) {
         if (st.destroyed || !st.chapters.length) return;
         st.index = ((i % st.chapters.length) + st.chapters.length) % st.chapters.length;
         var rid = ++st.req, c = chapter();
-        st.lyrics = []; st.lyricIdx = -1; st.dur = 0; st.cur = 0;
-        drawLyrics();
-        updateHead();
-        $("#mp-status").textContent = "正在加载音源…";
-        var get = resolveEpisodeMedia(st.source, st.drama, c, st.index, rid, "mp-" + Date.now(), null, null, function () { return rid === st.req && !st.destroyed; });
-        get.then(function (r) {
+        clearStartWatchdog(); stopHls();
+        st.lyrics = []; st.lyricIdx = -1; st.dur = 0; st.cur = 0; st.media = null; st.mediaReady = false;
+        st.url = ""; st.playing = true;
+        try { audio.pause(); audio.loop = st.mode === "one"; } catch (_) {}
+        drawLyrics(); updateHead(); syncPlayUI();
+        $("#mp-status").textContent = "正在解析音源…";
+
+        var req = Promise.resolve(resolveEpisodeMedia(st.source, st.drama, c, st.index, rid, "mp-" + Date.now(), null, null, function () { return rid === st.req && !st.destroyed; }));
+        var toP = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("音源解析超时，请重试")); }, 28000); });
+        Promise.race([req, toP]).then(function (r) {
           if (st.destroyed || rid !== st.req) return;
           var m = (r && r.variant) || (r && r.variants && r.variants[0]) || r || {};
           var raw = m.url || (r && r.url);
           if (!raw) throw Error("未获取到音频地址");
           st.media = Object.assign({}, m, { url: raw });
-          st.url = mediaProxyUrl(raw, m);
-          audio.loop = st.mode === "one";
-          audio.src = st.url;
-          audio.play().then(function () { if (!st.destroyed) { st.playing = true; syncPlayUI(); } }).catch(function () { st.playing = false; syncPlayUI(); });
-          $("#mp-status").textContent = (kind === "book" ? "有声听书 · 正在播放" : "音乐播放 · 正在播放");
           loadLyric(m, c);
+          $("#mp-status").textContent = kind === "book" ? "有声听书 · 正在缓冲" : "音乐播放 · 正在缓冲";
+
+          function bindOnce() {
+            if (audio._ymFastBound) return;
+            audio._ymFastBound = true;
+            audio.addEventListener("playing", function () {
+              if (st.destroyed) return;
+              clearStartWatchdog(); st.playing = true; st.url = audio.currentSrc || st.url; syncPlayUI();
+              $("#mp-status").textContent = kind === "book" ? "有声听书 · 正在播放" : "音乐播放 · 正在播放";
+            });
+            audio.addEventListener("error", function () {
+              if (st.destroyed || !st.media || st._fallbackProxyActive) return;
+              switchToProxy("直连受限，正在切换稳定线路…");
+            });
+          }
+          function switchToProxy(msg) {
+            if (st._fallbackProxyActive || st.destroyed || rid !== st.req) return;
+            st._fallbackProxyActive = true; clearStartWatchdog();
+            $("#mp-status").textContent = msg;
+            var pu = mediaProxyUrl(raw, m);
+            st.url = pu;
+            try { audio.src = pu; audio.load(); var pr = audio.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (_) {}
+            st._startTimer = setTimeout(function () {
+              if (st.destroyed || rid !== st.req) return;
+              if (!audio.paused && audio.readyState >= 2) return;
+              $("#mp-status").textContent = "加载较慢，点击播放键重试";
+            }, 14000);
+          }
+          bindOnce();
+          st._fallbackProxyActive = false; st._usedDirect = true;
+
+          var isHls = /\.m3u8(?:[?#]|$)/i.test(String(raw)) || !!m.hls;
+          if (isHls) {
+            if (window.Hls && window.Hls.isSupported()) {
+              var hls = new window.Hls({ enableWorker: true });
+              st._hlsInst = hls;
+              hls.loadSource(mediaProxyUrl(raw, m));
+              hls.attachMedia(audio);
+              hls.on(window.Hls.Events.MANIFEST_PARSED, function () { if (rid === st.req && !st.destroyed) audio.play().catch(function(){}); });
+              hls.on(window.Hls.Events.ERROR, function (_, data) { if (data && data.fatal) switchToProxy("切换备用线路…"); });
+            } else {
+              st.url = mediaProxyUrl(raw, m); audio.src = st.url; audio.play().catch(function(){});
+            }
+          } else {
+            st.url = raw;
+            try { audio.src = raw; var p = audio.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}
+            st._startTimer = setTimeout(function () {
+              if (st.destroyed || rid !== st.req) return;
+              if (!audio.paused && audio.readyState >= 2) return;
+              switchToProxy("网络较慢，切换加速线路…");
+            }, 5000);
+          }
         }).catch(function (e) {
           if (st.destroyed || rid !== st.req) return;
-          $("#mp-status").textContent = "加载失败：" + (e && e.message || e);
+          $("#mp-status").textContent = "加载失败：" + (e && e.message || e) + "（点播放重试）";
           st.playing = false; syncPlayUI();
         });
       }
@@ -619,8 +715,7 @@
       audio.addEventListener("ended", function () { if (!st.mode || st.mode !== "one") stepNext(true); });
       audio.addEventListener("error", function () {
         if (st.destroyed || !st.url) return;
-        st.playing = false; syncPlayUI();
-        $("#mp-status").textContent = "音频格式暂不支持或加载失败";
+        if (!st._fallbackProxyActive) { st.playing = false; syncPlayUI(); $("#mp-status").textContent = "正在尝试备用线路…"; }
       });
 
       var saveTick = setInterval(saveProgress, 8000);
@@ -634,6 +729,7 @@
         saveProgress();
         st.destroyed = true;
         cancelAnimationFrame(rafId); clearInterval(saveTick); clearInterval(timerTick); if (st._watch) clearInterval(st._watch);
+        clearStartWatchdog(); stopHls();
         try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch (_) {}
         root.__handleBack = null;
       }
@@ -761,3 +857,12 @@
   window.addEventListener("load", function () { setTimeout(installHooks, 60); });
   window.installMusicHooks = installHooks;
 })();
+
+
+  try {
+    var __mpBodyClassObserver = new MutationObserver(function () {
+      var on = !!document.querySelector(".mp-page");
+      if (document.body) document.body.classList.toggle("music-player-page", on);
+    });
+    if (document.body) __mpBodyClassObserver.observe(document.body, { childList: true, subtree: true });
+  } catch (_) {}

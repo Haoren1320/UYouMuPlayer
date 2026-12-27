@@ -20,6 +20,7 @@ import android.webkit.WebChromeClient
 import android.webkit.ConsoleMessage
 import android.webkit.WebResourceResponse
 import android.view.View
+import android.view.KeyEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -47,7 +48,7 @@ import java.util.Base64
 
 @androidx.media3.common.util.UnstableApi
 class MainActivity : ComponentActivity() {
-    companion object { private var lastRendererRecovery = 0L; private val processSession = java.util.UUID.randomUUID().toString() }
+    companion object { private var lastRendererRecovery = 0L; private val processSession = java.util.UUID.randomUUID().toString(); @Volatile var volumeKeyTakeover = false }
     private lateinit var core: Core
     private var webView: WebView? = null
     private var contentFrame: FrameLayout? = null
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
     private var statusInsetDp = -1f
     private var pendingShortcut: String? = null
     private var exo: NativePlayback? = null
+    private var nativeSurfaceActive = false
     private var pipEnabled = false
     private var pipPlaying = false
     private var startupPanel: LinearLayout? = null
@@ -90,6 +92,114 @@ class MainActivity : ComponentActivity() {
             f.appendText("${System.currentTimeMillis()} ${message.take(500)}\n")
         }
     }
+    private fun createMainWebView(container: FrameLayout): WebView {
+        return WebView(this).apply {
+            webView = this
+            // Hide the native horizontal indicator as well as the home CSS filter scrollbars.
+            isHorizontalScrollBarEnabled = false
+            settings.javaScriptEnabled = true
+            // Keep the normal hardware-accelerated WebView; do not force a whole-view bitmap layer.
+            setLayerType(View.LAYER_TYPE_NONE, null)
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.allowFileAccessFromFileURLs = false
+            settings.allowUniversalAccessFromFileURLs = false
+            settings.safeBrowsingEnabled = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = false
+            setInitialScale(0)
+            settings.textZoom = 100
+            settings.userAgentString = settings.userAgentString + " UMovie/1.0"
+            settings.setSupportZoom(false)
+            overScrollMode = android.view.View.OVER_SCROLL_NEVER
+            isLongClickable = false
+            setBackgroundColor(0xFF0E1013.toInt())
+            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                        startupLog("JS ${message.lineNumber()}: ${message.message()}")
+                    return true
+                }
+            }
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val uri = request.url
+                    if (request.isForMainFrame || request.method != "GET" || !uri.isHierarchical ||
+                        uri.scheme != "http" || uri.host != "127.0.0.1" || uri.port != core.proxy.port || uri.path != "/p" ||
+                        uri.getQueryParameter("t") != core.proxy.accessToken || uri.getQueryParameter("img") != "1" || uri.getQueryParameter("nativePoster") != "1") return null
+                    // WebView calls this on a worker thread. Deliver bounded, validated image bytes directly.
+                    val result = runCatching { core.proxy.nativePoster(uri.toString()) }.getOrNull()
+                    if (result == null) {
+                        startupLog("poster native fallback: failed (see UMoviePoster log)")
+                        return WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", mapOf("Cache-Control" to "no-store"), java.io.ByteArrayInputStream(byteArrayOf()))
+                    }
+                    val (bytes, mime) = result
+                    startupLog("poster native fallback: $mime ${bytes.size} bytes")
+                    return WebResourceResponse(mime, null, 200, "OK", mapOf("Cache-Control" to "private, max-age=3600", "X-Content-Type-Options" to "nosniff", "Access-Control-Allow-Origin" to "*"), java.io.ByteArrayInputStream(bytes))
+                }
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    if(request.isForMainFrame) request.url.toString() != core.proxy.uiUrl
+                    else request.url.toString() !in listOf("about:blank","about:srcdoc")
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    val now=android.os.SystemClock.elapsedRealtime()
+                    startupLog("WebView renderer terminated; crashed=${detail.didCrash()}")
+                    val parent = view.parent as? android.view.ViewGroup
+                    runCatching { parent?.removeView(view) }
+                    runCatching { view.destroy() }
+                    if (webView === view) { webView = null; pageReady = false; jsReady = false }
+                    // Do NOT recreate() the Activity: recreating kills native playback and throws the user back to launch page.
+                    if (lastRendererRecovery != 0L && now - lastRendererRecovery < 5000L) return true
+                    lastRendererRecovery = now
+                    val container = contentFrame ?: (parent as? FrameLayout) ?: return true
+                    val newWv = createMainWebView(container)
+                    if (newWv != null) {
+                        container.addView(newWv, 0, FrameLayout.LayoutParams(-1, -1))
+                        runCatching { exo?.updateWebView(newWv) }
+                        if (nativeSurfaceActive || immersivePlayback) runCatching { startupPanel?.visibility = View.GONE } else runCatching { startupPanel?.visibility = View.VISIBLE }
+                        ViewCompat.requestApplyInsets(container)
+                        newWv.loadUrl(core.proxy.uiUrl)
+                    } else {
+                        runCatching { startupPanel?.visibility = View.VISIBLE }
+                    }
+                    return true
+                }
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (url != core.proxy.uiUrl) return
+                    startupLog("page finished")
+                    view.requestLayout()
+                    view.invalidate()
+                    view.evaluateJavascript("if(typeof startUi==='function'){startUi();} if(typeof boot==='function'){boot();}", null)
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (!request.isForMainFrame && request.url.isHierarchical && request.url.getQueryParameter("img") == "1") startupLog("poster WebView error ${error.errorCode}")
+                    if (request.isForMainFrame) {
+                        startupLog("main frame error ${error.errorCode}: ${error.description}")
+                        startupLog("本地页面加载失败：${error.description}（${error.errorCode}）")
+                        pageReady = false
+                        startupPanel?.animate()?.cancel()
+                        startupPanel?.alpha = 1f
+                        startupPanel?.visibility = View.VISIBLE
+                    }
+                }
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (!request.isForMainFrame && request.url.isHierarchical && request.url.getQueryParameter("img") == "1") startupLog("poster proxy HTTP ${response.statusCode}")
+                    if (request.isForMainFrame) {
+                        startupLog("main frame HTTP ${response.statusCode}")
+                        startupLog("本地页面 HTTP ${response.statusCode}")
+                        pageReady = false
+                        startupPanel?.animate()?.cancel()
+                        startupPanel?.alpha = 1f
+                        startupPanel?.visibility = View.VISIBLE
+                    }
+                }
+            }
+            addJavascriptInterface(Bridge(), "__bridge")
+        }
+    }
+
     private fun beginPageLoad() {
         pageReady = false
         jsReady = false
@@ -109,6 +219,34 @@ class MainActivity : ComponentActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var audio: AudioManager? = null
 
+    private var logvarPickRequestId: Int? = null
+    private val logvarZipPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val reqId = logvarPickRequestId; logvarPickRequestId = null
+        val uri = result.data?.data
+        if (reqId == null) return@registerForActivityResult
+        if (result.resultCode != RESULT_OK || uri == null) {
+            ok(reqId, JSONObject().put("cancelled", true))
+            return@registerForActivityResult
+        }
+        scope.launch {
+            try {
+                val tmp = java.io.File(cacheDir, "logvar-import-" + System.currentTimeMillis() + ".zip")
+                contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().buffered().use { out ->
+                        val buf = ByteArray(64 * 1024); var total = 0L
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            total += n; if (total > 512L * 1024 * 1024) error("环境包超过 512 MB 上限")
+                            out.write(buf, 0, n)
+                        }
+                    }
+                } ?: error("无法读取所选文件")
+                ok(reqId, JSONObject().put("path", tmp.absolutePath).put("name", uri.lastPathSegment ?: "environment.zip"))
+            } catch (e: Throwable) {
+                resolve(reqId, JSONObject().put("ok", false).put("error", e.message ?: "读取环境包失败").toString())
+            }
+        }
+    }
     private val cachePicker=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val uri=result.data?.data
         if(result.resultCode==RESULT_OK && uri!=null && uri.authority=="$packageName.cache.documents") {
@@ -336,98 +474,9 @@ class MainActivity : ComponentActivity() {
             v.setPadding(left, top, right, bottom)
             insets
         }
-        val browser = WebView(this).apply {
-            webView = this
-            // Hide the native horizontal indicator as well as the home CSS filter scrollbars.
-            isHorizontalScrollBarEnabled = false
-            settings.javaScriptEnabled = true
-            // Keep the normal hardware-accelerated WebView; do not force a whole-view bitmap layer.
-            setLayerType(View.LAYER_TYPE_NONE, null)
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            settings.allowFileAccess = false
-            settings.allowContentAccess = false
-            settings.allowFileAccessFromFileURLs = false
-            settings.allowUniversalAccessFromFileURLs = false
-            settings.safeBrowsingEnabled = true
-            settings.useWideViewPort = true
-            settings.loadWithOverviewMode = false
-            setInitialScale(0)
-            settings.textZoom = 100
-            settings.userAgentString = settings.userAgentString + " UMovie/1.0"
-            settings.setSupportZoom(false)
-            overScrollMode = android.view.View.OVER_SCROLL_NEVER
-            isLongClickable = false
-            setBackgroundColor(0xFF0E1013.toInt())
-            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            webChromeClient = object : WebChromeClient() {
-                override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
-                        startupLog("JS ${message.lineNumber()}: ${message.message()}")
-                    return true
-                }
-            }
-            webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    val uri = request.url
-                    if (request.isForMainFrame || request.method != "GET" || !uri.isHierarchical ||
-                        uri.scheme != "http" || uri.host != "127.0.0.1" || uri.port != core.proxy.port || uri.path != "/p" ||
-                        uri.getQueryParameter("t") != core.proxy.accessToken || uri.getQueryParameter("img") != "1" || uri.getQueryParameter("nativePoster") != "1") return null
-                    // WebView calls this on a worker thread. Deliver bounded, validated image bytes directly.
-                    val result = runCatching { core.proxy.nativePoster(uri.toString()) }.getOrNull()
-                    if (result == null) {
-                        startupLog("poster native fallback: failed (see UMoviePoster log)")
-                        return WebResourceResponse("text/plain", "UTF-8", 502, "Bad Gateway", mapOf("Cache-Control" to "no-store"), java.io.ByteArrayInputStream(byteArrayOf()))
-                    }
-                    val (bytes, mime) = result
-                    startupLog("poster native fallback: $mime ${bytes.size} bytes")
-                    return WebResourceResponse(mime, null, 200, "OK", mapOf("Cache-Control" to "private, max-age=3600", "X-Content-Type-Options" to "nosniff", "Access-Control-Allow-Origin" to "*"), java.io.ByteArrayInputStream(bytes))
-                }
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                    if(request.isForMainFrame) request.url.toString() != core.proxy.uiUrl
-                    else request.url.toString() !in listOf("about:blank","about:srcdoc")
-                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                    val now=android.os.SystemClock.elapsedRealtime()
-                    startupLog("WebView renderer terminated; crashed=${detail.didCrash()}")
-                    runCatching { exo?.close() }; exo=null
-                    (view.parent as? android.view.ViewGroup)?.removeView(view)
-                    view.destroy(); webView=null; pageReady=false; jsReady=false
-                    if(lastRendererRecovery==0L || now-lastRendererRecovery>30000L){lastRendererRecovery=now;recreate()} else finish()
-                    return true
-                }
-                override fun onPageFinished(view: WebView, url: String) {
-                    if (url != core.proxy.uiUrl) return
-                    startupLog("page finished")
-                    view.requestLayout()
-                    view.invalidate()
-                    view.evaluateJavascript("if(typeof startUi==='function'){startUi();} if(typeof boot==='function'){boot();}", null)
-                }
-                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
-                    if (!request.isForMainFrame && request.url.isHierarchical && request.url.getQueryParameter("img") == "1") startupLog("poster WebView error ${error.errorCode}")
-                    if (request.isForMainFrame) {
-                        startupLog("main frame error ${error.errorCode}: ${error.description}")
-                        startupLog("本地页面加载失败：${error.description}（${error.errorCode}）")
-                        pageReady = false
-                        startupPanel?.animate()?.cancel()
-                        startupPanel?.alpha = 1f
-                        startupPanel?.visibility = View.VISIBLE
-                    }
-                }
-                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                    if (!request.isForMainFrame && request.url.isHierarchical && request.url.getQueryParameter("img") == "1") startupLog("poster proxy HTTP ${response.statusCode}")
-                    if (request.isForMainFrame) {
-                        startupLog("main frame HTTP ${response.statusCode}")
-                        startupLog("本地页面 HTTP ${response.statusCode}")
-                        pageReady = false
-                        startupPanel?.animate()?.cancel()
-                        startupPanel?.alpha = 1f
-                        startupPanel?.visibility = View.VISIBLE
-                    }
-                }
-            }
-            addJavascriptInterface(Bridge(), "__bridge")
-        }
+        val browser = createMainWebView(container)
         container.addView(browser, FrameLayout.LayoutParams(-1, -1))
+
         exo = NativePlayback(this, container, browser) { data -> emit("nativePlayback", data.toString()) }
         val recovery = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -478,7 +527,22 @@ class MainActivity : ComponentActivity() {
 
     private fun resolve(id: Int, resultJson: String) {
         runOnUiThread {
-            webView?.evaluateJavascript("window.__resolve($id, ${JSONObject.quote(resultJson)})", null)
+            val wv = webView ?: return@runOnUiThread
+            if (resultJson.length <= 700000) {
+                runCatching { wv.evaluateJavascript("window.__resolve($id, ${JSONObject.quote(resultJson)})", null) }
+            } else {
+                runCatching {
+                    wv.evaluateJavascript("(function(){window.__ymCbChunks=window.__ymCbChunks||{};window.__ymCbChunks[$id]=[];})()", null)
+                    var pos = 0
+                    while (pos < resultJson.length) {
+                        val end = minOf(resultJson.length, pos + 250000)
+                        val chunk = JSONObject.quote(resultJson.substring(pos, end))
+                        wv.evaluateJavascript("(function(){var b=window.__ymCbChunks&&window.__ymCbChunks[$id];if(b)b.push($chunk);})()", null)
+                        pos = end
+                    }
+                    wv.evaluateJavascript("(function(){var b=window.__ymCbChunks&&window.__ymCbChunks[$id];if(b){window.__resolve($id,b.join(''));delete window.__ymCbChunks[$id];}})()", null)
+                }
+            }
         }
     }
 
@@ -926,7 +990,7 @@ class MainActivity : ComponentActivity() {
                 ok(id,performed)
             }
             "device.nativePlayback" -> runOnUiThread {
-                try { val result = exo?.command(p) ?: error("原生播放视图尚未就绪"); ok(id, result) }
+                try { val act = p.optString("action"); if (act == "open" || act == "play" || act == "openMedia") nativeSurfaceActive = true; if (act == "close" || act == "release") nativeSurfaceActive = false; val result = exo?.command(p) ?: error("原生播放视图尚未就绪"); ok(id, result) }
                 catch (e: Throwable) { resolve(id, JSONObject().put("ok", false).put("error", e.message ?: "原生播放失败").toString()) }
             }
             "device.pipState" -> runOnUiThread {
@@ -988,6 +1052,18 @@ class MainActivity : ComponentActivity() {
                     }.onFailure { e ->
                         resolve(id, JSONObject().put("ok", false).put("error", "无法打开浏览器：" + (e.message ?: "")).toString())
                     }
+                }
+            }
+            "device.logvarPickZip" -> runOnUiThread {
+                if (logvarPickRequestId != null) { ok(id, JSONObject().put("cancelled", true).put("busy", true)); return@runOnUiThread }
+                logvarPickRequestId = id
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                    logvarZipPicker.launch(intent)
+                } catch (e: Throwable) {
+                    logvarPickRequestId = null
+                    resolve(id, JSONObject().put("ok", false).put("error", "未找到系统文件选择器，请改用外部链接导入或粘贴环境配置").toString())
                 }
             }
             "device.copy" -> runOnUiThread {
@@ -1079,6 +1155,7 @@ class MainActivity : ComponentActivity() {
                 }
                 ok(id, true)
             }
+            "device.volumeKeys" -> { volumeKeyTakeover = p.optBoolean("on", false); ok(id, true) }
             "device.fullscreen" -> {
                 val on = p.optBoolean("on", false)
                 runOnUiThread {
@@ -1203,6 +1280,25 @@ class MainActivity : ComponentActivity() {
         contentFrame?.setBackgroundColor(bg)
         exo?.setOpaqueBackground(bg) ?: webView?.setBackgroundColor(bg)
     }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (volumeKeyTakeover && activityForeground &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val dir = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+                val wv = webView
+                if (wv != null) {
+                    runOnUiThread {
+                        runCatching {
+                            wv.evaluateJavascript("window.dispatchEvent(new CustomEvent('ym-volkey',{detail:{dir:'" + dir + "'}}));", null)
+                        }
+                    }
+                }
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onResume() {
         com.github.avbox.osc.util.ActivityStack.getInstance().current = this
         super.onResume()
@@ -1213,6 +1309,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPause() {
         activityForeground = false
+        volumeKeyTakeover = false
         restoreSystemBrightness()
         UmengStats.pause(this)
         emit("appPaused", "{}")
@@ -1220,6 +1317,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        volumeKeyTakeover = false
         if (com.github.avbox.osc.util.ActivityStack.getInstance().current === this) com.github.avbox.osc.util.ActivityStack.getInstance().current = null
         if(::core.isInitialized){core.stopLanUi();if(isFinishing)core.logvar.stop()}
         exo?.close(); exo = null

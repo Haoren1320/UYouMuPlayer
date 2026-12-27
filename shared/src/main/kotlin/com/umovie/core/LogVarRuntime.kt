@@ -133,6 +133,162 @@ class LogVarRuntime(private val store: Store, private val platform: String) {
         .put("percent", if (total > 0) (received * 100.0 / total).coerceIn(0.0, 100.0) else JSONObject.NULL)
         .put("error", error).put("serviceError", serviceError).put("starting", starting)
         .put("running", portOpen()).put("nodeAvailable", nodeAvailable()).put("launchReady", launchReady()).put("platform", platform)
+    /** Extract ZIP safely with path-traversal, entry-count and size limits (cancellable). */
+    private fun extractZipStream(input: java.io.InputStream, destination: File) {
+        destination.mkdirs(); var size = 0L; var count = 0
+        ZipInputStream(input.buffered()).use { zip ->
+            while (true) {
+                checkCanceled(); val e = zip.nextEntry ?: break
+                require(++count <= 100000) { "ZIP 文件数过多" }
+                val name = e.name.replace('\\', '/').trimEnd('/')
+                if (name == "." || name.isEmpty()) { zip.closeEntry(); continue }
+                require(!name.startsWith('/') && ':' !in name && name.split('/').none { it == ".." }) { "ZIP 包含不安全路径" }
+                val target = File(destination, name)
+                require(target.canonicalPath.startsWith(destination.canonicalPath + File.separator)) { "ZIP 路径越界" }
+                if (e.isDirectory) target.mkdirs() else {
+                    target.parentFile?.mkdirs()
+                    target.outputStream().buffered().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) { checkCanceled(); val n = zip.read(buf); if (n < 0) break; size += n; require(size <= UNPACK_LIMIT) { "解压数据超过 2 GB" }; out.write(buf, 0, n) }
+                    }
+                }; zip.closeEntry()
+            }
+        }
+    }
+    private fun copyDirContents(src: File, dst: File) {
+        dst.mkdirs()
+        src.listFiles()?.forEach { f ->
+            val target = File(dst, f.name)
+            if (f.isDirectory) copyDirContents(f, target)
+            else { target.parentFile?.mkdirs(); f.copyTo(target, overwrite = true) }
+        }
+    }
+    private fun downloadZipTo(urlStr: String, dest: File) {
+        val uri = URI(urlStr.trim())
+        require(uri.scheme in listOf("http", "https") && uri.host != null && uri.userInfo == null) { "外部链接必须为 HTTP(S) 地址" }
+        val client = Http.client.newBuilder().followRedirects(true).followSslRedirects(true).callTimeout(0, TimeUnit.SECONDS).build()
+        val call = client.newCall(Request.Builder().url(urlStr.trim()).header("Accept-Encoding", "identity").build())
+        synchronized(lock) { checkCanceled(); job = call }
+        call.execute().use { response ->
+            require(response.isSuccessful) { "外部链接下载失败 HTTP ${response.code}" }
+            val body = response.body ?: error("服务器返回空文件")
+            total = body.contentLength(); require(total <= LIMIT) { "环境包超过 512 MB" }
+            received = 0L; speed = 0L; lastDataAt = System.nanoTime(); var tick = System.nanoTime(); var last = 0L
+            body.byteStream().use { input -> dest.outputStream().buffered().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    checkCanceled(); val n = input.read(buf); if (n < 0) break
+                    lastDataAt = System.nanoTime(); received += n; require(received <= LIMIT) { "环境包超过 512 MB" }
+                    out.write(buf, 0, n)
+                    val now = System.nanoTime(); if (now - tick >= 250_000_000L) { speed = ((received - last) * 1_000_000_000.0 / (now - tick)).toLong(); last = received; tick = now }
+                }
+            } }
+            if (total > 0) require(total == received) { "文件下载不完整" }; total = received
+        }
+    }
+    private fun beginExternalImport(sourceLabel: String, makeTempZip: (File) -> Unit): JSONObject {
+        synchronized(lock) {
+            if (installActive || phase in listOf("resolving", "downloading", "extracting", "canceling")) return@synchronized status()
+            canceled = false; serviceError = ""; lastStartFailureAt = 0L; received = 0; total = -1; speed = 0; lastDataAt = System.nanoTime()
+            error = ""; phase = "downloading"; component = "external"; componentIndex = 1; installActive = true
+        }
+        worker.execute {
+            val tmpZip = File(root, "import-" + System.currentTimeMillis() + ".zip")
+            try {
+                root.mkdirs()
+                makeTempZip(tmpZip)
+                synchronized(lock) { phase = "extracting"; received = 0; total = tmpZip.length() }
+                installImportedZip(tmpZip)
+            } catch (e: Throwable) {
+                synchronized(lock) { phase = if (canceled) "canceled" else "error"; error = if (canceled) "" else (e.message ?: "导入环境失败") }
+            } finally {
+                tmpZip.delete(); synchronized(lock) { job = null; speed = 0; installActive = false }
+            }
+        }
+        return status()
+    }
+    private fun installImportedZip(zipFile: File) {
+        val incoming = File(root, "import-incoming"); val stage = File(root, "import-stage"); val backup = File(root, "import-backup")
+        try {
+            incoming.deleteRecursively(); stage.deleteRecursively(); backup.deleteRecursively()
+            synchronized(lock) { checkCanceled(); phase = "extracting"; speed = 0; received = 0 }
+            zipFile.inputStream().buffered().use { extractZipStream(it, incoming) }
+            val zipScript = runCatching { locateScript(incoming) }.getOrNull()
+            val zipNode = runCatching { locateNode(incoming) }.getOrNull()
+            val oldScript = runCatching { script() }.getOrNull()
+            val oldNode = entry(installed, "node") ?: runCatching { locateNode(File(installed, "node")) }.getOrNull()
+            require(zipScript != null || oldScript != null) { "未找到 LogVar 服务入口（danmu_api/server.js 或 server.js），请检查 ZIP 环境包" }
+            require(zipNode != null || oldNode != null) { "未找到 Node 运行库（libnode.so / node.exe），请导入包含 Node 的完整环境包或先在线安装" }
+            if (zipScript != null && zipNode != null) {
+                stage.deleteRecursively(); copyDirContents(incoming, stage)
+            } else {
+                copyDirContents(installed, stage); copyDirContents(incoming, stage)
+            }
+            val start = if (zipScript != null) File(stage, zipScript.relativeTo(incoming).invariantSeparatorsPath) else locateScript(stage)
+            val node = if (zipNode != null) File(stage, zipNode.relativeTo(incoming).invariantSeparatorsPath) else (entry(stage, "node") ?: runCatching { locateNode(File(stage, "node")) }.getOrNull() ?: locateNode(stage))
+            require(start.isFile && start.canonicalPath.startsWith(stage.canonicalPath + File.separator)) { "服务入口文件异常" }
+            require(node.isFile && node.canonicalPath.startsWith(stage.canonicalPath + File.separator)) { "Node 运行库文件异常" }
+            val oldManifest = manifest()
+            File(stage, "manifest.json").writeText(JSONObject()
+                .put("abi", abi())
+                .put("script", start.relativeTo(stage).invariantSeparatorsPath)
+                .put("node", node.relativeTo(stage).invariantSeparatorsPath)
+                .put("nodeVersion", oldManifest?.optString("nodeVersion")?.takeIf { it.isNotBlank() } ?: "external")
+                .put("logvarVersion", "external-" + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US).format(java.util.Date())).toString())
+            val previous = process
+            stop()
+            if (previous != null && previous.isAlive) { if (!previous.waitFor(3, TimeUnit.SECONDS)) previous.destroyForcibly().waitFor(3, TimeUnit.SECONDS) }
+            synchronized(serviceLock) { synchronized(lock) {
+                checkCanceled(); backup.deleteRecursively()
+                require(!installed.exists() || installed.renameTo(backup)) { "无法备份旧运行环境" }
+                if (!stage.renameTo(installed)) { backup.renameTo(installed); error("无法完成环境安装") }
+                backup.deleteRecursively(); phase = "installed"; actualNodeVersion = ""; lastStartFailureAt = 0L; serviceError = ""; error = ""
+            } }
+            if (settings().optBoolean("enabled") && settings().optString("remote").isEmpty()) runCatching { ensureStarted() }
+        } finally {
+            incoming.deleteRecursively(); stage.deleteRecursively(); backup.deleteRecursively()
+        }
+    }
+    fun importZip(p: JSONObject): JSONObject {
+        val directPath = p.optString("path").trim()
+        if (directPath.isNotEmpty()) {
+            val f = File(directPath)
+            require(f.isFile && f.length() <= LIMIT) { "本地环境包不存在或超过大小限制" }
+            return beginExternalImport(f.name) { out -> f.copyTo(out, overwrite = true) }
+        }
+        val b64 = p.optString("base64")
+        require(b64.isNotEmpty()) { "缺少环境包数据" }
+        val bytes = Compat.b64Decode(b64)
+        require(bytes.size.toLong() <= LIMIT) { "环境包超过 512 MB" }
+        return beginExternalImport("base64") { out -> out.writeBytes(bytes) }
+    }
+    private var uploadFile: File? = null
+    private var uploadCompletedZip: File? = null
+    fun importChunk(p: JSONObject): JSONObject {
+        val offset = p.optLong("offset", 0L)
+        val b64 = p.optString("base64")
+        val bytes = Compat.b64Decode(b64)
+        var completed: File? = null
+        synchronized(lock) {
+            if (installActive) error("正在导入环境，请稍候")
+            val f = uploadFile ?: File(root, "upload-chunk-" + System.currentTimeMillis() + ".part").also { uploadFile = it }
+            root.mkdirs()
+            require(offset == f.length()) { "分片顺序不一致，请重新上传" }
+            require(f.length() + bytes.size <= LIMIT) { "环境包超过 512 MB" }
+            f.appendBytes(bytes)
+            if (p.optBoolean("done")) { completed = f; uploadFile = null }
+        }
+        val done = completed
+        if (done != null) {
+            return beginExternalImport(done.name) { out -> done.copyTo(out, overwrite = true); done.delete() }
+        }
+        return status()
+    }
+    fun importUrl(urlStr: String): JSONObject {
+        require(urlStr.isNotBlank()) { "请输入外部 ZIP 环境包下载链接" }
+        return beginExternalImport(urlStr) { out -> downloadZipTo(urlStr, out) }
+    }
+
     fun download(): JSONObject = synchronized(lock) {
         if (installActive || phase in listOf("resolving", "downloading", "extracting", "canceling")) return@synchronized status()
         require(platform in listOf("android", "windows")) { "不支持的运行平台" }
@@ -171,25 +327,7 @@ class LogVarRuntime(private val store: Store, private val platform: String) {
             val actualSha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             require(actualSha == artifact.sha) { "${artifact.name} SHA-256 校验失败" }
             synchronized(lock) { checkCanceled(); phase = "extracting"; speed = 0 }
-            destination.mkdirs(); var size = 0L; var count = 0
-            ZipInputStream(part.inputStream().buffered()).use { zip ->
-                while (true) {
-                    checkCanceled(); val e = zip.nextEntry ?: break
-                    require(++count <= 100000) { "ZIP 文件数过多" }
-                    val name = e.name.replace('\\', '/').trimEnd('/')
-                    if (name == "." || name.isEmpty()) { zip.closeEntry(); continue }
-                    require(!name.startsWith('/') && ':' !in name && name.split('/').none { it == ".." }) { "ZIP 包含不安全路径" }
-                    val target = File(destination, name)
-                    require(target.canonicalPath.startsWith(destination.canonicalPath + File.separator)) { "ZIP 路径越界" }
-                    if (e.isDirectory) target.mkdirs() else {
-                        target.parentFile?.mkdirs()
-                        target.outputStream().buffered().use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) { checkCanceled(); val n = zip.read(buf); if (n < 0) break; size += n; require(size <= UNPACK_LIMIT) { "解压数据超过 2 GB" }; out.write(buf, 0, n) }
-                        }
-                    }; zip.closeEntry()
-                }
-            }
+            extractZipStream(part.inputStream().buffered(), destination)
         } finally { part.delete() }
     }
     private fun files(dir: File) = dir.walkTopDown().filter { it.isFile && "node_modules" !in it.relativeTo(dir).invariantSeparatorsPath.split('/') }
@@ -265,7 +403,7 @@ class LogVarRuntime(private val store: Store, private val platform: String) {
                 // Only the supplied launcher is executable. libnode.so and its companion libraries
                 // come from the verified runtime ZIP, not from a different bundled Node version.
                 val runtimePaths = if (bundledNode()) {
-                    val libraryDirs = files(File(installed, "node")).filter { it.name.endsWith(".so") || ".so." in it.name }
+                    val libraryDirs = files(installed).filter { it.name.endsWith(".so") || ".so." in it.name }
                         .filter { androidSharedLibrary(it) }.map { it.parentFile.absolutePath }.toList()
                     (listOf(downloaded.parentFile.absolutePath) + libraryDirs + node.parentFile.absolutePath).distinct().joinToString(File.pathSeparator)
                 } else node.parentFile.absolutePath

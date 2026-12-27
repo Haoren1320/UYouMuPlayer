@@ -1,13 +1,12 @@
 package com.github.avbox.osc.util
 
-import com.umovie.core.Base64
-
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 import java.nio.charset.Charset
 import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
+import java.util.Base64
 
 class MD5 {
 

@@ -370,15 +370,28 @@ class WinNativePlayer(
 
     private fun partFileFor(id: String) = File(dlTmpDir, "$id.zip.part")
     private fun metaFileFor(id: String) = File(dlTmpDir, "$id.meta")
+    private fun segDirFor(id: String) = File(dlTmpDir, "$id.zip.segs")
+    private fun segFileFor(id: String, index: Int) = File(segDirFor(id), "seg-$index.bin")
+    private fun partialBytesOnDisk(id: String): Long {
+        var sum = 0L
+        runCatching { segDirFor(id).listFiles()?.forEach { f -> if (f.isFile && f.name.startsWith("seg-")) sum += f.length() } }
+        if (sum > 0L) return sum
+        val pf = partFileFor(id)
+        return if (pf.isFile) pf.length() else 0L
+    }
+    private fun hasPartialOnDisk(id: String): Boolean = partialBytesOnDisk(id) > 0L
 
-    private fun openHttpWithRedirects(startUrl: String, rangeStart: Long): HttpURLConnection {
+    private fun openHttpWithRedirects(startUrl: String, rangeStart: Long, rangeEnd: Long = -1L): HttpURLConnection {
         var current = startUrl
         for (hop in 0..6) {
             val conn = URL(current).openConnection() as HttpURLConnection
             conn.instanceFollowRedirects = false
-            conn.connectTimeout = 15000; conn.readTimeout = 20000
+            conn.connectTimeout = 12000; conn.readTimeout = 25000
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) UMoviePlayer")
-            if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=$rangeStart-")
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.setRequestProperty("Connection", "keep-alive")
+            if (rangeEnd >= rangeStart && rangeStart >= 0L) conn.setRequestProperty("Range", "bytes=$rangeStart-$rangeEnd")
+            else if (rangeStart > 0) conn.setRequestProperty("Range", "bytes=$rangeStart-")
             val code = conn.responseCode
             if (code in intArrayOf(301, 302, 303, 307, 308)) {
                 val loc = conn.getHeaderField("Location")
@@ -399,9 +412,9 @@ class WinNativePlayer(
             val t = dlTasks[id]
             if (t != null) arr.put(t.toJson())
             else {
-                val pf = partFileFor(id)
-                if (pf.isFile && pf.length() > 0) {
-                    arr.put(JSONObject().put("id", id).put("status", "paused").put("bytes", pf.length()).put("total", 0L).put("speed", 0.0).put("resumableDisk", true))
+                val pb = partialBytesOnDisk(id)
+                if (pb > 0L) {
+                    arr.put(JSONObject().put("id", id).put("status", "paused").put("bytes", pb).put("total", 0L).put("speed", 0.0).put("resumableDisk", true))
                 }
             }
         }
@@ -423,7 +436,7 @@ class WinNativePlayer(
         val meta = items.firstOrNull { it.getString("id") == canon }
         val url = meta?.optString("download_url", "")?.takeIf { it.isNotEmpty() } ?: defaultKernelUrls[canon] ?: return err("未找到该内核的下载地址")
         val t = DlTask(canon, url)
-        t.bytes = partFileFor(canon).let { if (it.isFile) it.length() else 0L }
+        t.bytes = partialBytesOnDisk(canon)
         dlTasks[canon] = t
         t.worker = Thread { runDownload(t, meta) }.apply { isDaemon = true; name = "kernel-dl-$canon"; start() }
         return okObj().put("task", t.toJson())
@@ -433,8 +446,8 @@ class WinNativePlayer(
         val canon = normalizeKernel(id)
         val t = dlTasks[canon]
         if (t == null) {
-            val pf = partFileFor(canon)
-            return if (pf.isFile && pf.length() > 0) okObj().put("task", JSONObject().put("id", canon).put("status", "paused").put("bytes", pf.length()).put("total", 0).put("speed", 0.0).put("resumableDisk", true))
+            val pb = partialBytesOnDisk(canon)
+            return if (pb > 0L) okObj().put("task", JSONObject().put("id", canon).put("status", "paused").put("bytes", pb).put("total", 0).put("speed", 0.0).put("resumableDisk", true))
             else err("当前没有正在下载的内核任务")
         }
         if (t.status == "downloading" || t.status == "connecting") {
@@ -453,7 +466,7 @@ class WinNativePlayer(
         val (items, _) = fetchCatalog(false)
         val url = t?.url ?: items.firstOrNull { it.getString("id") == canon }?.optString("download_url") ?: defaultKernelUrls[canon] ?: return err("未找到下载地址")
         val nt = DlTask(canon, url)
-        nt.bytes = partFileFor(canon).let { if (it.isFile) it.length() else 0L }
+        nt.bytes = partialBytesOnDisk(canon)
         dlTasks[canon] = nt
         nt.worker = Thread { runDownload(nt, items.firstOrNull { it.getString("id") == canon }) }.apply { isDaemon = true; name = "kernel-dl-$canon"; start() }
         return okObj().put("task", nt.toJson())
@@ -468,6 +481,7 @@ class WinNativePlayer(
             t.status = "cancelled"
         }
         dlTasks.remove(canon)
+        runCatching { segDirFor(canon).deleteRecursively() }
         runCatching { partFileFor(canon).delete() }
         runCatching { metaFileFor(canon).delete() }
         deletePartEventually(canon)
@@ -492,9 +506,16 @@ class WinNativePlayer(
             // If partial belongs to another URL, restart cleanly
             if (metaF.isFile && metaF.readText(StandardCharsets.UTF_8).trim() != t.url) {
                 runCatching { part.delete() }
+                runCatching { segDirFor(canon).deleteRecursively() }
             }
             metaF.writeText(t.url, StandardCharsets.UTF_8)
 
+            var didParallel = false
+            try {
+                didParallel = tryParallelDownload(t, canon)
+            } catch (ce: DlCancelledException) { throw ce }
+              catch (pe: DlPausedException) { throw pe }
+            if (!didParallel) {
             var netAttempts = 0
             while (true) {
                 if (t.cancelFlag.get()) return finishCancelled(t)
@@ -571,6 +592,7 @@ class WinNativePlayer(
                     Thread.sleep(1500)
                 }
             }
+            }
 
             t.status = "extracting"; t.speedBps = 0.0
             val stageRoot = File(dlTmpDir, "${canon}-stage-${System.currentTimeMillis()}")
@@ -614,7 +636,8 @@ class WinNativePlayer(
     private fun finishPaused(t: DlTask) {
         t.status = "paused"; t.speedBps = 0.0
         runCatching { t.activeConn?.disconnect() }; t.activeConn = null
-        t.bytes = partFileFor(t.id).let { if (it.isFile) it.length() else t.bytes }
+        val diskB = partialBytesOnDisk(t.id)
+        t.bytes = if (diskB > 0L) diskB else t.bytes
     }
 
     private class DlCancelledException : IOException("cancelled")
@@ -634,9 +657,194 @@ class WinNativePlayer(
     private fun finishCancelled(t: DlTask) {
         t.status = "cancelled"; t.speedBps = 0.0
         runCatching { t.activeConn?.disconnect() }; t.activeConn = null
+        runCatching { segDirFor(t.id).deleteRecursively() }
         runCatching { partFileFor(t.id).delete() }; runCatching { metaFileFor(t.id).delete() }
         deletePartEventually(t.id)
         dlTasks.remove(t.id, t)
+    }
+
+    private fun tryParallelDownload(t: DlTask, canon: String): Boolean {
+        val part = partFileFor(canon)
+        // Only parallelize fresh downloads (or resume our own segment set); legacy single-stream .part resumes below.
+        if (part.isFile && part.length() > 0L) return false
+
+        // Probe Range support and exact total size via Content-Range: bytes 0-0/TOTAL
+        var totalLen = 0L
+        var supportsRange = false
+        var probeConn: HttpURLConnection? = null
+        try {
+            val c = openHttpWithRedirects(t.url, 0L, 0L)
+            probeConn = c
+            val code = c.responseCode
+            val cr = c.getHeaderField("Content-Range")
+            val m = cr?.let { Regex("bytes\\s+\\d+-\\d+/(\\d+)").find(it) }
+            if (code == 206 && m != null) {
+                totalLen = m.groupValues[1].toLongOrNull() ?: 0L
+                supportsRange = totalLen >= 4L * 1024 * 1024
+            }
+        } catch (_: Throwable) {
+            return false
+        } finally {
+            runCatching { probeConn?.disconnect() }
+        }
+        if (!supportsRange || totalLen < 4L * 1024 * 1024) return false
+        if (t.pauseFlag.get() || t.cancelFlag.get()) {
+            if (t.cancelFlag.get()) throw DlCancelledException() else throw DlPausedException()
+        }
+
+        val threads = 8
+        segDirFor(canon).mkdirs()
+        val starts = LongArray(threads)
+        val ends = LongArray(threads)
+        val expected = LongArray(threads)
+        for (i in 0 until threads) {
+            starts[i] = totalLen * i / threads
+            ends[i] = if (i == threads - 1) totalLen - 1L else (totalLen * (i + 1) / threads - 1L)
+            expected[i] = ends[i] - starts[i] + 1L
+            val sf = segFileFor(canon, i)
+            if (sf.isFile && sf.length() > expected[i]) sf.delete()
+        }
+
+        val openConns = java.util.concurrent.CopyOnWriteArrayList<HttpURLConnection>()
+        val pool = Executors.newFixedThreadPool(threads) { r -> Thread(r, "kernel-seg-dl-$canon").apply { isDaemon = true } }
+        t.total = totalLen
+        t.status = "downloading"
+
+        fun checkFlags() {
+            if (t.cancelFlag.get()) throw DlCancelledException()
+            if (t.pauseFlag.get()) throw DlPausedException()
+        }
+
+        val futures = ArrayList<java.util.concurrent.Future<*>>()
+        try {
+            for (i in 0 until threads) {
+                val idx = i
+                futures.add(pool.submit {
+                    val sf = segFileFor(canon, idx)
+                    val segTarget = expected[idx]
+                    var attempts = 0
+                    while (true) {
+                        checkFlags()
+                        val doneInSeg = if (sf.isFile) sf.length() else 0L
+                        if (doneInSeg >= segTarget) break
+                        val absStart = starts[idx] + doneInSeg
+                        var conn: HttpURLConnection? = null
+                        try {
+                            val c = openHttpWithRedirects(t.url, absStart, ends[idx])
+                            conn = c
+                            openConns.add(c)
+                            t.activeConn = c
+                            t.status = "downloading"
+                            if (c.responseCode != 206) throw IOException("HTTP " + c.responseCode + " 不支持分段Range")
+                            val raf = RandomAccessFile(sf, "rw")
+                            try {
+                                raf.seek(doneInSeg)
+                                val inp = c.inputStream
+                                val buf = ByteArray(256 * 1024)
+                                var written = doneInSeg
+                                while (written < segTarget) {
+                                    checkFlags()
+                                    val toRead = minOf(buf.size.toLong(), segTarget - written).toInt()
+                                    val n = inp.read(buf, 0, toRead)
+                                    if (n < 0) break
+                                    raf.write(buf, 0, n)
+                                    written += n
+                                }
+                                raf.fd.sync()
+                            } finally { runCatching { raf.close() } }
+                            runCatching { c.disconnect() }; openConns.remove(c); conn = null
+                            checkFlags()
+                            if (sf.length() < segTarget) throw IOException("分段下载未完整")
+                            break
+                        } catch (ex: DlPausedException) { throw ex }
+                          catch (ex: DlCancelledException) { throw ex }
+                          catch (ex: Throwable) {
+                            runCatching { conn?.disconnect() }; openConns.remove(conn)
+                            checkFlags()
+                            if (sf.isFile && sf.length() >= segTarget) break
+                            attempts++
+                            if (attempts > 6) throw IOException(ex.message ?: "分段下载失败")
+                            Thread.sleep(700L)
+                        } finally {
+                            runCatching { conn?.disconnect() }; openConns.remove(conn)
+                        }
+                    }
+                })
+            }
+            // Monitor progress and speed (unthrottled; pure speed display refresh every 350ms).
+            var lastBytes = partialBytesOnDisk(canon)
+            var lastAt = System.currentTimeMillis()
+            t.bytes = lastBytes
+            while (futures.any { !it.isDone }) {
+                checkFlags()
+                Thread.sleep(350L)
+                checkFlags()
+                var nowBytes = 0L
+                for (i in 0 until threads) { val sf = segFileFor(canon, i); if (sf.isFile) nowBytes += sf.length() }
+                val nowAt = System.currentTimeMillis()
+                val dt = (nowAt - lastAt) / 1000.0
+                if (dt > 0) {
+                    val inst = (nowBytes - lastBytes) / dt
+                    if (inst >= 0) t.speedBps = if (t.speedBps <= 0) inst else (t.speedBps * 0.4 + inst * 0.6)
+                }
+                t.bytes = nowBytes
+                lastBytes = nowBytes; lastAt = nowAt
+            }
+            for (f in futures) f.get() // surface worker exceptions (wraps in ExecutionException)
+        } catch (pe: DlPausedException) {
+            pool.shutdownNow()
+            for (c in openConns) runCatching { c.disconnect() }
+            openConns.clear()
+            throw pe
+        } catch (ce: DlCancelledException) {
+            pool.shutdownNow()
+            for (c in openConns) runCatching { c.disconnect() }
+            openConns.clear()
+            throw ce
+        } catch (ex: Throwable) {
+            pool.shutdownNow()
+            for (c in openConns) runCatching { c.disconnect() }
+            openConns.clear()
+            val cause = (ex as? java.util.concurrent.ExecutionException)?.cause ?: ex
+            if (cause is DlPausedException || t.pauseFlag.get()) {
+                runCatching { segDirFor(canon).listFiles() } // keep segment files for resume
+                throw DlPausedException()
+            }
+            if (cause is DlCancelledException || t.cancelFlag.get()) throw DlCancelledException()
+            // Range refused or unstable server: drop partial segments and fall back to single stream.
+            logger("Parallel kernel download fallback to single stream: ${cause.message}")
+            runCatching { segDirFor(canon).deleteRecursively() }
+            t.bytes = 0L; t.speedBps = 0.0
+            return false
+        } finally {
+            pool.shutdown()
+        }
+
+        // Merge segments in order into final .part zip and clean segment files.
+        t.status = "downloading"
+        var merged = 0L
+        java.io.FileOutputStream(part, false).use { out ->
+            val buf = ByteArray(512 * 1024)
+            for (i in 0 until threads) {
+                checkFlags()
+                val sf = segFileFor(canon, i)
+                java.io.FileInputStream(sf).use { inp ->
+                    while (true) {
+                        checkFlags()
+                        val n = inp.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        merged += n
+                    }
+                }
+                sf.delete()
+            }
+        }
+        runCatching { segDirFor(canon).delete() }
+        if (part.length() != totalLen) throw IOException("合并分段后文件大小不一致 (${part.length()}/$totalLen)")
+        t.bytes = totalLen; t.total = totalLen
+        t.speedBps = 0.0
+        return true
     }
 
     private fun extractZipSafely(zipFile: File, destDir: File) {
@@ -830,15 +1038,19 @@ class WinNativePlayer(
         @Volatile protected var lastFramesForStall = 0L
         @Volatile protected var lastPosChangeAt = System.currentTimeMillis()
         @Volatile protected var seekGraceUntil = 0L
+        @Volatile protected var lastFrameChangeAt = System.currentTimeMillis()
+        @Volatile protected var lastSeenFrames = 0L
 
         protected fun evalBuffering(rawBuf: Boolean): Boolean {
             val now = System.currentTimeMillis()
+            if (live && firstFrameAt > 0L) { buffering = false; return false }
             // Only real playback-position progress counts; repeated frame pushes while network stalls must not reset stall timer.
             if (Math.abs(positionSec - lastPosForStall) > 0.05) {
                 lastPosForStall = positionSec; lastFramesForStall = framesPushed; lastPosChangeAt = now
             }
+            if (framesPushed != lastSeenFrames) { lastSeenFrames = framesPushed; lastFrameChangeAt = now }
             val nearEnd = durationSec > 1.0 && (durationSec - positionSec) < 1.5
-            val stalled = !paused && !ended && !nearEnd && now >= seekGraceUntil && firstFrameAt > 0L && now - lastPosChangeAt > 900L
+            val stalled = playing && !paused && !ended && !nearEnd && now >= seekGraceUntil && firstFrameAt > 0L && now - lastPosChangeAt > 5000L && now - lastFrameChangeAt > 5000L
             val initialBuf = firstFrameAt == 0L && !paused
             buffering = rawBuf || stalled || initialBuf
             return buffering
@@ -906,7 +1118,7 @@ class WinNativePlayer(
             .put("rate", rate.toDouble()).put("aspect", aspect)
             .put("frames", framesPushed)
             .put("state", when {
-                errorText.isNotEmpty() -> 1
+                errorText.isNotEmpty() && !(live && playing) -> 1
                 ended -> 4
                 isBuf -> 2
                 else -> 3
@@ -1047,6 +1259,7 @@ class WinNativePlayer(
         private var dispCb: DispCb? = null
         private var pendingStartMs = -1L
         private var playReadyAt = 0L
+        private var vlcErrSince = 0L
         private var seekHoldUntil = 0L
         private var seekTargetSec = 0.0
         private var srcW = 0
@@ -1060,6 +1273,7 @@ class WinNativePlayer(
         private var frameMem: Memory? = null
         private var equalizerPtr: Pointer? = null
         @Volatile private var desiredRate: Float = 1f
+        @Volatile private var localMedia = false
 
         fun runtimePath(): File? = runtimeDir
 
@@ -1099,8 +1313,13 @@ class WinNativePlayer(
             // CPU RV32 conversion via vmem is reliable for software decoding; explicit hardware uses DXVA2.
             vlc.libvlc_media_add_option(m, ":avcodec-hw=" + if (hwMode == "hardware") "dxva2" else "none")
             val liveFlag = p.optBoolean("live", false)
-            vlc.libvlc_media_add_option(m, ":network-caching=" + if (liveFlag) "1200" else "2000")
-            vlc.libvlc_media_add_option(m, ":file-caching=1000")
+            localMedia = url.startsWith("file:", true) || Regex("^[a-zA-Z]:[\\\\/]").containsMatchIn(url) || url.startsWith("\\\\")
+            if (localMedia) {
+                vlc.libvlc_media_add_option(m, ":file-caching=2500")
+            } else {
+                vlc.libvlc_media_add_option(m, ":network-caching=" + if (liveFlag) "1200" else "2000")
+                vlc.libvlc_media_add_option(m, ":file-caching=1000")
+            }
             val startSec = p.optDouble("positionSec", 0.0)
             pendingStartMs = if (startSec > 0.3 && !liveFlag) (startSec * 1000.0).toLong() else -1L
 
@@ -1207,8 +1426,8 @@ class WinNativePlayer(
                     "seek" -> {
                         val sec = p.optDouble("value", positionSec).coerceAtLeast(0.0)
                         vlc.libvlc_media_player_set_time(player, (sec * 1000).toLong())
-                        positionSec = sec; seekTargetSec = sec; seekHoldUntil = System.currentTimeMillis() + 700
-                        seekGraceUntil = System.currentTimeMillis() + 1500; lastPosForStall = sec; lastPosChangeAt = System.currentTimeMillis()
+                        positionSec = sec; seekTargetSec = sec; seekHoldUntil = System.currentTimeMillis() + (if (localMedia) 300 else 700)
+                        seekGraceUntil = System.currentTimeMillis() + (if (localMedia) 900 else 1500); lastPosForStall = sec; lastPosChangeAt = System.currentTimeMillis()
                         ended = false; okObj()
                     }
                     "speed" -> {
@@ -1279,14 +1498,23 @@ class WinNativePlayer(
                     }
                     val st = vlc.libvlc_media_player_get_state(player)
                     val isPlaying = vlc.libvlc_media_player_is_playing(player) == 1
+                    if (st == 4) { paused = true } else if (st == 3 && isPlaying) { paused = false }
                     playing = isPlaying && !paused
-                    if (st == 6) { ended = true; playing = false; paused = true } else if (st == 3) ended = false
-                    val rawVlcBuf = (st == 1 || st == 2)
+                    if (st == 6) { if (!live) { ended = true; playing = false; paused = true } else { ended = false } } else if (st == 3) { ended = false; if (live) errorText = "" }
+                    val rawVlcBuf = (st == 1 || st == 2) && !isPlaying
                     if (System.currentTimeMillis() < seekHoldUntil) seekGraceUntil = maxOf(seekGraceUntil, seekHoldUntil)
                     buffering = rawVlcBuf
-                    if (st == 7 && framesPushed < 2 && System.currentTimeMillis() - createdAt > 5000) {
-                        val msg = inst?.let { vlc.libvlc_errmsg(it) }.orEmpty().ifBlank { "libVLC 播放出错" }
-                        errorText = msg
+                    val errNowMs = System.currentTimeMillis()
+                    if (st == 7) {
+                        if (vlcErrSince == 0L) vlcErrSince = errNowMs
+                        val liveFatal = !isPlaying && (errNowMs - vlcErrSince) > 8000L
+                        if (errNowMs - createdAt > 5000 && (!live || liveFatal)) {
+                            val msg = inst?.let { vlc.libvlc_errmsg(it) }.orEmpty().ifBlank { "libVLC 播放出错" }
+                            errorText = msg
+                        }
+                    } else {
+                        vlcErrSince = 0L
+                        if (st == 3 || isPlaying || live) errorText = ""
                     }
                     if (st == 3) {
                         val nowMs = System.currentTimeMillis()
@@ -1440,6 +1668,8 @@ class WinNativePlayer(
 
             val ua = p.optString("userAgent", "")
             if (ua.isNotEmpty()) m.mpv_set_property_string(h, "user-agent", ua)
+            val httpRef = p.optString("referer", "")
+            if (httpRef.isNotEmpty()) m.mpv_set_property_string(h, "referrer", httpRef)
             m.mpv_set_property_string(h, "speed", rate.toString())
             m.mpv_set_property_string(h, "volume", (volume * 100).toString())
             val startSec = p.optDouble("positionSec", 0.0)
@@ -1605,6 +1835,7 @@ class WinNativePlayer(
                     ended = eof && !live
                     playing = !paused && !eof && !cachePause && (firstFrameAt > 0L || t >= 0)
                     if (ended) paused = true
+                    if (live && playing && !paused) errorText = ""
                 } catch (_: Throwable) {}
             }
             return baseStatus()

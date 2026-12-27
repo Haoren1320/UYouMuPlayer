@@ -15,10 +15,80 @@ class ModuleRuntime(private val store: Store, private val modules: ModuleStore) 
 
     fun has(id: String): Boolean = modules.manifest(id) != null
 
+    private val comicFallbackJs: String by lazy {
+        javaClass.getResourceAsStream("/umovie/comic_fallback.js")?.readBytes()?.toString(Charsets.UTF_8)
+            ?: "function __ymFallbackComicPages(){throw new Error('缺少漫画兜底解析脚本');}"
+    }
+
+    private fun wrapModule(code: String): String {
+        val expose = "\n;try{var __ib={};" +
+            "if(typeof httpGetText==='function')__ib.getText=httpGetText;" +
+            "else if(typeof fetchText==='function')__ib.getText=function(u,h){return fetchText(u,{headers:h||{}});};" +
+            "if(typeof getAttr==='function')__ib.getAttr=getAttr;" +
+            "if(typeof absUrl==='function')__ib.absUrl=absUrl;" +
+            "if(typeof SITE_KEY!=='undefined')__ib.siteKey=String(SITE_KEY);" +
+            "if(typeof SITE_HOME!=='undefined')__ib.siteHome=String(SITE_HOME);" +
+            "if(typeof SITE_TITLE!=='undefined')__ib.siteTitle=String(SITE_TITLE);" +
+            "module.exports.__ymInternals=__ib;}catch(e){}\n"
+        return "(function(){var module={exports:{}};var exports=module.exports;\n" + code + expose + "\n;return module.exports;})()"
+    }
+
+    fun comicPagesFallback(moduleId: String, chUrl: String): Any? {
+        require(modules.isEnabled(moduleId)) { "模块未安装或已停用: $moduleId" }
+        val files = modules.readModule(moduleId) ?: throw IllegalArgumentException("模块未安装或缺少规则: $moduleId")
+        val manifest = files.manifest
+        val host = HostApi(moduleId, manifest, store, false)
+        val ctx = Context.enter()
+        try {
+            ctx.languageVersion = Context.VERSION_ES6
+            ctx.optimizationLevel = -1
+            val scope = ctx.initSafeStandardObjects()
+            ctx.setClassShutter { false }
+            val native = object : org.mozilla.javascript.BaseFunction() {
+                override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable, args: Array<out Any>): Any {
+                    return host.call(Context.toString(args.getOrNull(0)), Context.toString(args.getOrNull(1)))
+                }
+            }
+            native.parentScope = scope
+            native.prototype = org.mozilla.javascript.ScriptableObject.getFunctionPrototype(scope)
+            scope.put("__native", scope, native)
+            scope.put("__sourceId", scope, moduleId)
+            ctx.evaluateString(scope, shim, "host_shim.js", 1, null)
+            runCatching {
+                val compiled = ctx.compileString(wrapModule(files.script), "main.js", 1, null)
+                scope.put("__exports", scope, compiled.exec(ctx, scope))
+            }
+            ctx.evaluateString(scope, comicFallbackJs, "comic_fallback.js", 1, null)
+            val arg = JSONArray().put(chUrl)
+            val script = "JSON.stringify(__ymFallbackComicPages.apply(null, " + arg.toString() + "))"
+            val result = ctx.evaluateString(scope, script, "comicFallbackInvoke", 1, null)
+            val text = if (result == null || result is Undefined) "null" else Context.toString(result)
+            if (text.isBlank() || text == "null") throw RuntimeException("未获取到本话漫画图片")
+            return if (text.trimStart().startsWith("{")) JSONObject(text) else org.json.JSONTokener(text).nextValue()
+        } catch (e: JavaScriptException) {
+            val v = e.value
+            if (v is Scriptable) {
+                val msg = org.mozilla.javascript.ScriptableObject.getProperty(v, "message")
+                throw RuntimeException(if (msg != null && msg !is Undefined) Context.toString(msg) else (e.message ?: "漫画解析失败"))
+            }
+            throw RuntimeException(v?.toString() ?: "漫画解析失败")
+        } catch (e: org.mozilla.javascript.EcmaError) {
+            throw RuntimeException(e.errorMessage ?: "漫画兜底脚本错误")
+        } finally {
+            Context.exit()
+        }
+    }
+
     fun call(moduleId: String, fn: String, args: JSONArray, knownIds: Set<String> = emptySet()): String {
         require(modules.isEnabled(moduleId)) { "模块未安装或已停用: $moduleId" }
         val files = modules.readModule(moduleId) ?: throw IllegalArgumentException("模块未安装或缺少规则: $moduleId")
         val manifest = files.manifest
+        val needsHgBridge = moduleId == "hongguo" || manifest.optString("bridgeManaged") == "hongguo" ||
+            manifest.optBoolean("bridgeManaged", false) || manifest.optBoolean("youmuExclusive", false) ||
+            manifest.optString("dialect") == "hghubx-v1"
+        if (needsHgBridge) {
+            HongguoBridgeManager.global?.bridgeForModuleCall()
+        }
         val raw = files.script
         val catalogKey = files.catalogKey
         val host = HostApi(moduleId, manifest, store, fn == "catalogPage" && args.optInt(0, 1) > 1, knownIds)
@@ -50,7 +120,7 @@ class ModuleRuntime(private val store: Store, private val modules: ModuleStore) 
             scope.put("__native", scope, native)
             scope.put("__sourceId", scope, moduleId)
             ctx.evaluateString(scope, shim, "host_shim.js", 1, null)
-            fun wrap(code: String) = "(function(){var module={exports:{}};var exports=module.exports;\n" + code + "\n;return module.exports;})()"
+            fun wrap(code: String) = wrapModule(code)
             val compiled = try { ctx.compileString(wrap(raw), "main.js", 1, null) }
             catch (_: org.mozilla.javascript.EvaluatorException) {
                 try { ctx.compileString(wrap(JsCompat.transform(raw)), "main.js", 1, null) }

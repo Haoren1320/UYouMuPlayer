@@ -8,7 +8,7 @@
   }
 
   function nextZ(root) {
-    var maxZ = 200;
+    var maxZ = (document.querySelector('.nr-root,.cr-root') || window.__ymForceHighOverlay) ? 24000 : 200;
     Array.from(root.children).forEach(function (n) {
       var z = Number(n.style.zIndex || 0);
       if (z > maxZ) maxZ = z;

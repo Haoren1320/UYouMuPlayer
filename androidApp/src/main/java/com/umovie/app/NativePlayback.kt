@@ -39,12 +39,13 @@ import java.io.File
 
 /** Media3 / ijkplayer native decoder, while all controls and gestures remain in HTML. */
 @UnstableApi
-class NativePlayback(private val activity: Activity, private val frame: FrameLayout, private val web: WebView, private val emit: (JSONObject) -> Unit) {
+class NativePlayback(private val activity: Activity, private val frame: FrameLayout, private var web: WebView, private val emit: (JSONObject) -> Unit) {
     private val handler = Handler(Looper.getMainLooper())
+    fun updateWebView(w: WebView) { web = w }
     private var opaqueBackground: Int = 0xFF0E1013.toInt()
     fun setOpaqueBackground(color: Int) {
         opaqueBackground = color or 0xFF000000.toInt()
-        if (texture == null && surfaceView == null) web.setBackgroundColor(opaqueBackground)
+        if (texture == null && surfaceView == null) runCatching { web.setBackgroundColor(opaqueBackground) }
     }
     private var texture: TextureView? = null
     private var surfaceView: SurfaceView? = null
@@ -64,6 +65,10 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
     private var ijkSpeed = 1f
     private var generation = 0L
     private var lastError = ""
+    private var renderedFirstFrame = false
+    private var noFrameStage = 0
+    private var noFrameSince = 0L
+    private var lastOpenParams: JSONObject? = null
     private var recoveringLive = false
     private var equalizer: Equalizer? = null
     private var loudness: LoudnessEnhancer? = null
@@ -123,11 +128,13 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
         if(equalizer==null&&loudness==null)error("设备未提供原生音效接口")
     }
     private val ticker = object : Runnable {
-        override fun run() { snapshot(); if (player != null || ijk != null) handler.postDelayed(this, 250) }
+        override fun run() { runCatching { snapshot() }; if (player != null || ijk != null) handler.postDelayed(this, 250) }
     }
-    private fun snapshot() {
-        if (engine == "ijk") { snapshotIjk(); return }
+    private fun snapshot() { runCatching { snapshotBody() } }
+    private fun snapshotBody() {
+        if (engine == "ijk") { runCatching { snapshotIjk() }; return }
         val p = player ?: return
+        checkNoFrame(p)
         emit(JSONObject().put("generation", generation).put("position", p.currentPosition / 1000.0)
             .put("duration", if (p.duration == C.TIME_UNSET) 0 else p.duration / 1000.0)
             .put("live", !p.currentTimeline.isEmpty && p.isCurrentMediaItemLive)
@@ -177,7 +184,57 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
             } else v.clipBounds=null
         }
     }
+    private var nfPosted = false
+    private var nfRunningNow = false
+    private fun checkNoFrame(p: ExoPlayer) {
+        if (nfPosted || nfRunningNow) return
+        nfPosted = true
+        handler.post {
+            nfPosted = false
+            if (player !== p || engine != "exo" || lastError.isNotEmpty()) return@post
+            nfRunningNow = true
+            runCatching { checkNoFrameBody(p) }
+            nfRunningNow = false
+        }
+    }
+    private fun checkNoFrameBody(p: ExoPlayer) {
+        if (engine != "exo" || lastError.isNotEmpty()) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val hasVideo = runCatching { p.currentTracks.groups.any { it.type == C.TRACK_TYPE_VIDEO } }.getOrDefault(false)
+        val activePlay = p.playbackState == Player.STATE_READY && p.isPlaying
+        if (renderedFirstFrame || !hasVideo || !activePlay || p.currentPosition < 2000L) { noFrameSince = 0L; return }
+        if (noFrameSince == 0L) { noFrameSince = now; return }
+        val elapsed = now - noFrameSince
+        if (noFrameStage == 0 && elapsed > 4500L) {
+            noFrameStage = 1; noFrameSince = now
+            android.util.Log.w("UMovieNative", "no first frame after 4.5s, rebinding surface")
+            runCatching {
+                p.clearVideoSurface()
+                when (val v = activeView()) {
+                    is SurfaceView -> p.setVideoSurfaceView(v)
+                    is TextureView -> p.setVideoTextureView(v)
+                }
+            }
+        } else if (noFrameStage == 1 && elapsed > 4000L) {
+            val orig = lastOpenParams?.let { runCatching { JSONObject(it.toString()) }.getOrNull() }
+            if (orig == null) { noFrameStage = 3; lastError = "VIDEO_NO_FRAME: 解码器未输出画面"; snapshot(); return }
+            noFrameStage = 2; noFrameSince = now
+            val resumePos = p.currentPosition.coerceAtLeast(0L)
+            android.util.Log.w("UMovieNative", "still no frame after rebind, reopening with software decoder at " + resumePos)
+            runCatching {
+                val old = player; player = null; runCatching { old?.release() }
+                texture?.let { frame.removeView(it) }; texture = null
+                surfaceView?.let { frame.removeView(it) }; surfaceView = null
+                orig.put("decoder", "software")
+                openExo(orig)
+                player?.seekTo(resumePos)
+            }
+        } else if (noFrameStage == 2 && elapsed > 8000L) {
+            noFrameStage = 3; lastError = "VIDEO_NO_FRAME: 视频解码器无画面输出"; snapshot()
+        }
+    }
     private fun openExo(p: JSONObject) {
+        renderedFirstFrame = false
         val mode = p.optString("decoder", "auto")
         val selector = MediaCodecSelector { mime, secure, tunneling ->
             val all = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
@@ -211,6 +268,7 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
             private var lastRetry=0L
             override fun onPlaybackStateChanged(state: Int) { if(state==Player.STATE_READY){recoveringLive=false;liveKnown=exo.isCurrentMediaItemLive;effectValues?.let{runCatching{effects(it)}}};snapshot() }
             override fun onIsPlayingChanged(isPlaying: Boolean) { snapshot() }
+            override fun onRenderedFirstFrame() { renderedFirstFrame = true; noFrameSince = 0L }
             override fun onVideoSizeChanged(videoSize: VideoSize) { snapshot() }
             override fun onPlayerError(error: PlaybackException) {
                 if(player!==exo)return
@@ -219,7 +277,7 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
                 val recoverable=error.errorCode in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)
                 if((liveKnown||exo.isCurrentMediaItemLive)&&recoverable&&retries<4){
                     retries++;lastRetry=now;recoveringLive=true;lastError="";snapshot()
-                    handler.postDelayed({if(player===exo){if(error.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)exo.seekToDefaultPosition();exo.prepare()}},(retries*1000L).coerceAtMost(4000L))
+                    handler.postDelayed({ runCatching { if(player===exo){if(error.errorCode==PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW)exo.seekToDefaultPosition();exo.prepare()} } },(retries*1000L).coerceAtMost(4000L))
                 }else{recoveringLive=false;lastError=error.errorCodeName+": "+(error.message?:"");snapshot()}
             }
         })
@@ -373,6 +431,8 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
     fun command(p: JSONObject): Any {
         when (p.optString("action")) {
             "open" -> {
+                lastOpenParams = try { JSONObject(p.toString()) } catch (_: Throwable) { null }
+                noFrameStage = 0; noFrameSince = 0L; renderedFirstFrame = false
                 close(); generation = p.optLong("generation"); lastError = ""; recoveringLive = false
                 engine = if (p.optString("engine", "exo") == "ijk") "ijk" else "exo"
                 renderMode = if (p.optString("renderView", "texture") == "surface") "surface" else "texture"
@@ -432,6 +492,6 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
         ijkPrepared = false; ijkState = 2; ijkWantPlay = false; ijkDuration = 0L; ijkWidth = 0; ijkHeight = 0; ijkPendingSeek = -1L; ijkSpeed = 1f
         texture?.let { frame.removeView(it) }; texture = null
         surfaceView?.let { frame.removeView(it) }; surfaceView = null
-        web.setBackgroundColor(opaqueBackground)
+        runCatching { web.setBackgroundColor(opaqueBackground) }
     }
 }

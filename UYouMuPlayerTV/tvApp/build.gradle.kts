@@ -18,10 +18,10 @@ android {
         applicationId = "com.umovie.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        // Both Android ABIs published by the dependency server; never package a Windows PE.
-        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "1.1.0"
+        versionCode = 34
+        // Single universal TV package: 32-bit & 64-bit ARM and x86 all in one APK (no high/low version split).
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
+        versionName = "1.1.1"
     }
 
     compileOptions {
@@ -35,6 +35,11 @@ android {
 
     // The TV build owns its own front-end copy: ui-tv/ (never the mobile ui/ folder).
     sourceSets["main"].assets.srcDirs(rootProject.file("ui-tv"), "src/main/assets")
+
+    // Never emit split ABI APKs: ship every architecture inside one installable package.
+    splits {
+        abi { isEnable = false }
+    }
 
     packaging {
         jniLibs.useLegacyPackaging = true
@@ -74,6 +79,9 @@ dependencies {
     implementation("io.github.dokar3:quickjs-kt-android:1.0.0-alpha13")
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
+    implementation(files("libs/ijkplayer-java-0.8.8.jar"))
+    implementation(files("libs/librmtp-client.jar"))
     implementation("androidx.media3:media3-datasource-okhttp:1.5.1")
     implementation("androidx.activity:activity:1.9.3")
     implementation("androidx.core:core:1.15.0")

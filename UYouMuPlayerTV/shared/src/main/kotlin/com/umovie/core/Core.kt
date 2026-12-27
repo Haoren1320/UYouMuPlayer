@@ -5,6 +5,24 @@ import org.json.JSONObject
 import java.io.File
 
 class Core(dataDir: File, val platformName: String) {
+    /** Retry transient module startup / bridge warm-up errors up to 3 times before surfacing failure to UI. */
+    private fun callModuleTransientRetry(source: String, tag: String, block: () -> Any?): Any? {
+        var attempt = 0
+        while (true) {
+            try {
+                val r = block()
+                if (r != null) return r
+                // null can be a valid empty result for some sources; only retry plugin modules on null.
+                val isPluginSrc = pluginCenter.isPluginManagedSource(source) || (store.settings().optString("activePluginId", "") == source) || pluginCenter.isPluginManagedSource(source)
+                if (!isPluginSrc || attempt >= 2) return r
+            } catch (e: Throwable) {
+                if (e is ModuleLoginRequired || attempt >= 2) throw e
+            }
+            attempt++
+            try { Thread.sleep(450L * attempt) } catch (_: InterruptedException) {}
+        }
+    }
+
     val store = Store(dataDir)
     val themes = ThemeStore(store)
     val liveSources = LiveSourceData(store)
@@ -16,6 +34,7 @@ class Core(dataDir: File, val platformName: String) {
     private val kernels = if(platformName=="windows") WindowsKernels(File(dataDir,"windows-kernels"),proxy) else null
     val danmaku = Danmaku(runtime, modules, store)
     val logvar = LogVarRuntime(store, platformName)
+    private val autoDanmaku = AutoDanmaku(logvar)
     val cloudBackup = CloudBackup(store, modules, liveSources)
     val downloads: DownloadCenter
     private val lan: LanTransfer
@@ -27,21 +46,40 @@ class Core(dataDir: File, val platformName: String) {
     /** Platform supplied event emitter: (event, json) -> Unit. */
     @Volatile var eventSink: ((String, String) -> Unit)? = null
     val tvboxEngine = TvboxSpiderEngine(File(dataDir,"tvbox"))
+    private val bridgeManager = HongguoBridgeManager(store, modules, platformName) { ev, data -> runCatching { eventSink?.invoke(ev, data.toString()) } }
+    private val pluginCenter = PluginCenterManager(store, modules, bridgeManager) { ev, data -> runCatching { eventSink?.invoke(ev, data.toString()) } }
 
     init {
+        bridgeManager.androidNodeResolver = { logvar.androidNode }
+        bridgeManager.androidAbiResolver = { logvar.androidAbi }
         proxy.start()
         kernels?.let { k -> proxy.kernelReader = { id -> k.script(id) } }
         downloads = DownloadCenter(store,runtime,proxy)
         lan = LanTransfer(store,downloads,platformName,moduleStore=modules)
         watch = LanTransfer(store,downloads,platformName,39453,true,proxy)
+        Thread({
+            try {
+                Thread.sleep(600)
+                pluginCenter.restoreActivePluginOnStartup()
+            } catch (_: Throwable) {}
+        }, "plugin-restore").apply { isDaemon = true; start() }
     }
     fun manualAppleCast(location:String):JSONArray { require(platformName=="macos");return dlna.manualApple(location) }
     fun discoverAppleCast(candidates:JSONArray):JSONArray { require(platformName=="macos");return dlna.discoverApple(candidates) }
     fun stopLan(){lan.close();watch.close()}
     fun stopLanUi(){lan.detach(true);watch.close()}
     fun hasBackgroundWork()=downloads.hasActive()||lan.cacheActive()
-    fun close(){logvar.close();lan.close();watch.close();dlna.close();downloads.close();proxy.close()}
+    fun close(){runCatching{pluginCenter.close()};runCatching{bridgeManager.shutdownBridge()};logvar.close();lan.close();watch.close();dlna.close();downloads.close();proxy.close()}
 
+    private fun stampBizType(item: JSONObject) {
+        val src = item.optString("source").trim()
+        if (src.isEmpty()) return
+        val bt = pluginCenter.bizTypeForModule(src)
+        if (bt.isEmpty()) return
+        if (item.optString("bizType").isBlank() && item.optString("contentType").isBlank()) item.put("bizType", bt)
+        if (bt == "小说" && !item.optBoolean("isNovel", false)) item.put("isNovel", true)
+        if (bt == "漫画" && !item.optBoolean("isComic", false)) item.put("isComic", true)
+    }
     fun dispatch(method: String, paramsJson: String): String {
         return try {
             val p = if (paramsJson.isBlank()) JSONObject() else JSONObject(paramsJson)
@@ -144,6 +182,9 @@ class Core(dataDir: File, val platformName: String) {
             "settings.set" -> {
                 val key=p.optString("key");val value=p.opt("value")
                 store.setSetting(key, value)
+                if (key == "currentSource" && value is String && value.isNotBlank() && !pluginCenter.isPluginManagedSource(value)) {
+                    store.setSetting("lastNonPluginSource", value)
+                }
                 remoteApp.noteUserThemeSetting(key, value)
                 if(key=="downloadThreads")downloads.pump()
                 return true
@@ -151,17 +192,22 @@ class Core(dataDir: File, val platformName: String) {
             "themes.list" -> return themes.list()
             "themes.css" -> return themes.css(p.optString("id"))
             "themes.install" -> {
-                val bytes = Base64.getDecoder().decode(p.optString("base64"))
+                val bytes = Compat.b64Decode(p.optString("base64"))
                 return themes.installZip(bytes, null, null, "local")
             }
             "themes.installUrl" -> return themes.installFromUrl(p.optString("url"), null, null)
+            "themes.remoteCatalog" -> return themes.remoteCatalog()
+            "themes.previewCss" -> return themes.previewRemoteCss(p.optString("url"), p.optString("localId").ifBlank { null })
+            "themes.installRemote" -> return themes.installFromRemote(p.optString("url"), p.optString("title"), p.optString("desc"), p.optString("localId").ifBlank { null }) { recv, total ->
+                runCatching { eventSink?.invoke("themeDownload", JSONObject().put("id", p.optString("localId")).put("received", recv).put("total", total).toString()) }
+            }
             "themes.export" -> {
                 val built = if(p.optString("css").isNotBlank()) {
                     val pair = themes.buildThemeZip(p.optString("name"), p.optString("css"))
                     val safe = (p.optString("name").ifBlank { "优幕外观主题" }).replace(Regex("[\\\\/:*?\"<>|]"), "_")
                     Pair(pair.first, (if(safe.endsWith(".zip", true)) safe else safe + ".zip"))
                 } else themes.exportZip(p.optString("id"))
-                return JSONObject().put("name", built.second).put("base64", Base64.getEncoder().encodeToString(built.first))
+                return JSONObject().put("name", built.second).put("base64", Compat.b64Encode(built.first))
             }
             "themes.installCss" -> {
                 val pair = themes.buildThemeZip(p.optString("name"), p.optString("css"))
@@ -181,22 +227,39 @@ class Core(dataDir: File, val platformName: String) {
             "liveSources.save" -> return liveSources.save(p)
             "liveSources.delete" -> return liveSources.delete(p.getJSONArray("ids").let{a->(0 until a.length()).map{a.getString(it)}.toSet()})
             "liveSources.import" -> return liveSources.importText(p.getString("text"))
-            "liveSources.importZip" -> return liveSources.importZip(Base64.getDecoder().decode(p.getString("base64")))
+            "liveSources.importZip" -> return liveSources.importZip(Compat.b64Decode(p.getString("base64")))
             "liveSources.export" -> return liveSources.export(p.getJSONArray("ids").let{a->(0 until a.length()).map{a.getString(it)}.toSet()})
             "category.filters" -> return CategoryCatalog.filters()
             "category.list" -> return CategoryCatalog.list(p)
             "index.list" -> return modules.indexWithState(true)
             "modules.list" -> return modules.installed()
             "modules.installUrl" -> return modules.installUrl(p.optString("url"))
-            "modules.importBundle" -> return modules.importBundle(Base64.getDecoder().decode(p.getString("base64")))
+            "modules.importBundle" -> return modules.importBundle(Compat.b64Decode(p.getString("base64")))
             "modules.installZip" -> {
-                val bytes = Base64.getDecoder().decode(p.optString("base64"))
+                val bytes = Compat.b64Decode(p.optString("base64"))
                 return modules.installZip(bytes)
             }
             "modules.installText" -> return modules.installText(p.optString("text"))
             "modules.installFiles" -> return modules.installFiles(p.optString("manifest"), p.optString("main"))
             "modules.enable" -> { modules.setEnabled(p.optString("id"), p.optBoolean("enabled", true)); return true }
             "modules.uninstall" -> { modules.uninstall(p.optString("id")); return true }
+            "pluginCenter.list" -> return pluginCenter.list(p.optBoolean("force", false))
+            "pluginCenter.updates" -> return pluginCenter.updates()
+            "pluginCenter.download" -> { pluginCenter.download(p.optString("key"), p.optBoolean("activate", true)); return true }
+            "pluginCenter.pause" -> { pluginCenter.pause(p.optString("key")); return true }
+            "pluginCenter.resume" -> { pluginCenter.resume(p.optString("key")); return true }
+            "pluginCenter.cancel" -> { pluginCenter.cancel(p.optString("key")); return true }
+            "pluginCenter.clearTask" -> { pluginCenter.clearTask(p.optString("key")); return true }
+            "pluginCenter.activate" -> { val mid = p.optString("moduleId"); pluginCenter.activate(mid); return JSONObject().put("ok", true).put("moduleId", mid).put("needsBridge", pluginCenter.needsBridgeFor(mid)) }
+            "pluginCenter.deactivate" -> return pluginCenter.deactivate()
+            "pluginCenter.uninstall" -> return pluginCenter.uninstall(p.optString("key"), p.optString("moduleId"))
+            "pluginCenter.installLocal" -> return pluginCenter.installLocal(p.optString("base64"), p.optString("name"))
+            "pluginCenter.moduleTypes" -> return pluginCenter.moduleTypes()
+            "pluginCenter.bridgeState" -> return bridgeManager.stateJson()
+            "pluginCenter.bridgeStart" -> { bridgeManager.startLocalAsync(); return bridgeManager.stateJson() }
+            "pluginCenter.bridgeStop" -> return bridgeManager.stopLocal()
+            "pluginCenter.bridgeConfig" -> { bridgeManager.configureCustom(p.optString("url"), p.optString("key"), p.optBoolean("lanEnabled", false)); return bridgeManager.stateJson() }
+            "pluginCenter.bridgePairing" -> return bridgeManager.pairingInfo()
             "modules.probe" -> { val id=p.getString("id");return SourceProbe.run(id,modules.manifest(id)?:error("模块未安装"),runtime) }
             "kernels.list" -> return kernels?.list() ?: JSONArray()
             "kernels.status" -> return kernels?.status() ?: JSONObject()
@@ -227,15 +290,17 @@ class Core(dataDir: File, val platformName: String) {
 
             "source.categories" -> {
                 val source = p.optString("source")
-                return runtime.callResult(source, "categories", JSONArray().put(p.optBoolean("force", false)))
+                return callModuleTransientRetry(source, "categories") {
+                    runtime.callResult(source, "categories", JSONArray().put(p.optBoolean("force", false)))
+                }
             }
             "source.catalog" -> {
                 val source = p.optString("source")
-                return runtime.callResult(
-                    source, "catalogPage",
-                    JSONArray().put(p.optInt("page", 1)).put(p.optString("category")).let { args -> val filters=p.optJSONObject("filters");if(filters!=null&&filters.length()>0)args.put(filters) else args },
-                    (p.optJSONArray("knownIds") ?: JSONArray()).let { ids -> (0 until minOf(ids.length(), 10000)).map { ids.optString(it) }.toSet() }
-                )
+                val catArgs = JSONArray().put(p.optInt("page", 1)).put(p.optString("category")).let { args -> val filters=p.optJSONObject("filters");if(filters!=null&&filters.length()>0)args.put(filters) else args }
+                val catIds = (p.optJSONArray("knownIds") ?: JSONArray()).let { ids -> (0 until minOf(ids.length(), 10000)).map { ids.optString(it) }.toSet() }
+                return callModuleTransientRetry(source, "catalog") {
+                    runtime.callResult(source, "catalogPage", catArgs, catIds)
+                }
             }
             "source.search" -> {
                 val source = p.optString("source")
@@ -245,7 +310,29 @@ class Core(dataDir: File, val platformName: String) {
             }
             "source.detail" -> {
                 val source = p.optString("source")
-                return runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")))
+                val r = runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")))
+                return pluginCenter.decorateDetail(r, source)
+            }
+            "source.comicPages" -> {
+                val source = p.optString("source")
+                val chRef = p.optString("chapterUrl").ifBlank { p.optString("sourceId") }
+                try {
+                    return runtime.callResult(source, "comicPages", JSONArray().put(chRef))
+                } catch (e: Throwable) {
+                    val m = e.message ?: ""
+                    if (!m.contains("comicPages") && !m.contains("未导出")) throw e
+                }
+                return runtime.comicPagesFallback(source, chRef)
+            }
+            "source.novelContent" -> {
+                val source = p.optString("source")
+                val chObj = p.optJSONObject("chapter") ?: JSONObject().put("url", p.optString("chapterUrl")).put("chapterUrl", p.optString("chapterUrl")).put("sourceId", p.optString("sourceId")).put("cid", p.optString("cid")).put("title", p.optString("title"))
+                val args = JSONArray().put(chObj)
+                val first = runCatching { runtime.callResult(source, "readChapter", args) }.getOrNull()
+                if (first != null && first.toString().isNotBlank() && first.toString() != "null") return first
+                val second = runCatching { runtime.callResult(source, "chapterContent", args) }.getOrNull()
+                if (second != null && second.toString().isNotBlank() && second.toString() != "null") return second
+                return runCatching { runtime.callResult(source, "resolveMedia", JSONArray().put(JSONObject().put("source", source).put("chapter", chObj).put("dramaId", p.optString("dramaId")))) }.getOrNull()
             }
             "source.resolve" -> {
                 val source = p.optString("source")
@@ -255,7 +342,10 @@ class Core(dataDir: File, val platformName: String) {
                 task.put("source", source)
                 task.put("dramaTitle", p.optString("dramaTitle"))
                 task.put("index", p.optJSONObject("chapter")?.optInt("currentEpisode", p.optInt("index", 1)) ?: p.optInt("index", 1))
+                if (p.has("lineIndex")) task.put("lineIndex", p.optInt("lineIndex", -1))
                 task.put("downloadQuality", 0)
+                task.put("definition", p.optString("definition", ""))
+                task.put("quality", p.optString("quality", ""))
                 return runtime.callResult(source, "resolveMedia", JSONArray().put(task))
             }
             "source.cover" -> {
@@ -291,6 +381,7 @@ class Core(dataDir: File, val platformName: String) {
             "history.upsert" -> {
                 val item = p.optJSONObject("item") ?: JSONObject()
                 item.put("updatedAt", System.currentTimeMillis())
+                stampBizType(item)
                 store.upsert("history.json", item, "dramaId", true)
                 return true
             }
@@ -302,6 +393,7 @@ class Core(dataDir: File, val platformName: String) {
             "fav.add" -> {
                 val item = p.optJSONObject("item") ?: JSONObject()
                 item.put("addedAt", System.currentTimeMillis())
+                stampBizType(item)
                 store.upsert("favorites.json", item, "dramaId", true)
                 return true
             }
@@ -326,6 +418,9 @@ class Core(dataDir: File, val platformName: String) {
             "logvar.configure" -> return logvar.configure(p)
             "logvar.status" -> return logvar.status()
             "logvar.download" -> return logvar.download()
+            "logvar.importZip" -> return logvar.importZip(p)
+            "logvar.importChunk" -> return logvar.importChunk(p)
+            "logvar.importUrl" -> return logvar.importUrl(p.optString("url"))
             "logvar.cancel" -> return logvar.cancel()
             "logvar.start" -> return logvar.ensureStarted(p.optBoolean("force"))
             "logvar.stop" -> return logvar.stop()
@@ -340,9 +435,11 @@ class Core(dataDir: File, val platformName: String) {
             "cloudBackup.list" -> return cloudBackup.list()
             "cloudBackup.backup" -> return cloudBackup.backup(p.optJSONObject("selected") ?: JSONObject(), p.optBoolean("overwrite", true))
             "cloudBackup.restore" -> return cloudBackup.restore(p.optString("fileId").takeIf { it.isNotBlank() })
+            "cloudBackup.delete" -> return cloudBackup.delete(p.optString("fileId").takeIf { it.isNotBlank() })
             "cloudBackup.setAuto" -> return cloudBackup.setAuto(p.optBoolean("enabled", false))
             "cloudBackup.autoBackup" -> return cloudBackup.autoBackup()
             "danmaku.fetch" -> return danmaku.fetch(p)
+            "danmaku.autoMatch" -> return autoDanmaku.match(p)
 
             "proxy.speed" -> return proxy.speed(p.optString("meter"))
             "proxy.prepare" -> {
@@ -378,7 +475,7 @@ class Core(dataDir: File, val platformName: String) {
                 val r = runCatching { TvboxProxyRouter.proxyLocal(pm) }.getOrNull()
                 if (r != null && r.size >= 2) {
                     val bytes = r[1] as? ByteArray
-                    val b64 = if (bytes != null) Base64.getEncoder().encodeToString(bytes) else ""
+                    val b64 = if (bytes != null) Compat.b64Encode(bytes) else ""
                     JSONObject().put("ok", true).put("code", r[0] ?: 200).put("bodyBase64", b64).put("mime", (r.getOrNull(2)?.toString() ?: "text/html"))
                 } else JSONObject().put("ok", false)
             }

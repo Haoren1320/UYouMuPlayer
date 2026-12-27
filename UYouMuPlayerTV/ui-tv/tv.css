@@ -1786,3 +1786,1494 @@ body.tv-ui #app .tab:focus, body.tv-ui #app .chip:focus {
   border-radius: 0.62rem !important;
   transform: none !important;
 }
+
+
+/* r19 TV alignment & focus enhancements */
+body.tv-ui #sidebar, body.tv-ui #tabbar { display: none !important; }
+body.tv-ui #main { padding-top: 0; }
+body.tv-ui #page { padding-bottom: 40px; }
+body.tv-ui .tv-topbar { position: fixed !important; left: 0; right: 0; top: 0; z-index: 1500; }
+body.tv-ui .tv-nav { display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; max-width: calc(100vw - 360px); }
+body.tv-ui .tv-nav::-webkit-scrollbar { display: none; }
+body.tv-ui .tv-nav-item { flex: none; }
+#tv-focus-ring { z-index: 2147483000 !important; pointer-events: none !important; }
+#tv-cursor, #tv-click-fx { z-index: 2147483001 !important; pointer-events: none !important; }
+body.tv-ui .ph-type-pill.tv-focus,
+body.tv-ui .lib-dd-btn.tv-focus,
+body.tv-ui .lib-dd-item.tv-focus,
+body.tv-ui .ph-card.tv-focus,
+body.tv-ui .pc-card.tv-focus {
+  outline: 3px solid #ffd60a !important;
+  outline-offset: 2px !important;
+  background-color: rgba(255, 214, 10, .16) !important;
+}
+#novel-reader .tv-focus, #comic-reader .tv-focus, #cr-root .tv-focus {
+  outline: 3px solid #ffd60a !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px rgba(255, 214, 10, .25) !important;
+}
+#novel-reader .nr-toc-item.tv-focus {
+  background: #fff3c4 !important;
+  border-color: #e6a800 !important;
+}
+#cr-root .cr-toc-grid button.tv-focus, #cr-root .cr-toc-item.tv-focus {
+  outline: 3px solid #ffd60a !important;
+  background: rgba(255, 214, 10, .24) !important;
+}
+body.tv-ui .dialog-mask .dialog { max-width: min(680px, 78vw); }
+body.tv-ui .dialog-mask .dialog-body { max-height: 52vh; overflow-y: auto; font-size: 16px; line-height: 1.65; }
+body.tv-ui .dialog-mask .dialog-actions .btn { min-height: 46px; font-size: 16px; padding: 10px 24px; }
+
+#tv-cursor { z-index: 2147483001 !important; }
+
+
+/* ===== r20 TV UI redesign & layout fixes ===== */
+/* 1) Remove bottom white strip (#tabbar forced flex by ui-v3, #main bottom gap) — #tv-topbar untouched */
+html body.tv-ui #tabbar#tabbar { display: none !important; height: 0 !important; min-height: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+html body.tv-ui #main#main { bottom: 0 !important; left: 0 !important; right: 0 !important; padding-bottom: 0 !important; margin-bottom: 0 !important; background: transparent !important; }
+html body.tv-ui #page.page { bottom: 0 !important; padding-bottom: 3.2rem !important; overflow-y: auto !important; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+html body.tv-ui #page.page::-webkit-scrollbar { display: none !important; width: 0 !important; }
+html body.tv-ui .back-to-top { display: none !important; }
+html body.tv-ui, html body.tv-ui #app { background: linear-gradient(180deg, #f4f7fd 0%, #edf2fb 100%) !important; }
+
+/* 2) Home bars below #tv-topbar flow with list (not sticky / not glass blur / no dark floating bar) */
+html body.tv-ui .home-page .topbar.v3-topbar,
+html body.tv-ui .home-page header.v3-topbar,
+html body.tv-ui[data-design] .home-page .v3-topbar,
+html body.tv-ui .topbar.v3-topbar {
+  position: relative !important; top: auto !important; bottom: auto !important; left: auto !important; right: auto !important;
+  z-index: 3 !important; background: transparent !important; background-color: transparent !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none !important; border: 0 !important; border-bottom: 0 !important;
+  margin: 0 0 0.2rem 0 !important; padding: 0.3rem 1.6rem 0.35rem !important; width: 100% !important;
+}
+html body.tv-ui .home-page .v3-topbar .v3-src-btn,
+html body.tv-ui .home-page .v3-topbar #src-chip,
+html body.tv-ui .home-page .v3-topbar #btn-search,
+html body.tv-ui .topbar.v3-topbar .v3-search-btn {
+  background: rgba(255,255,255,.96) !important; backdrop-filter: none !important;
+  border: 1.5px solid rgba(36,48,86,.08) !important; box-shadow: 0 4px 14px rgba(36,52,100,.06) !important;
+  border-radius: 999px !important; min-height: 3rem !important;
+}
+html body.tv-ui .catalog-nav.v3-cat-bar,
+html body.tv-ui[data-design] .catalog-nav.v3-cat-bar,
+html body.tv-ui .catalog-nav {
+  position: relative !important; top: auto !important; bottom: auto !important;
+  z-index: 3 !important; background: transparent !important; background-color: transparent !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  box-shadow: none !important; border: 0 !important; border-top: 0 !important; border-bottom: 0 !important;
+  margin: 0 !important; padding: 0.25rem 1.6rem 0.7rem !important; width: 100% !important; border-radius: 0 !important;
+}
+html body.tv-ui .catalog-nav .tabs,
+html body.tv-ui .catalog-nav #cats,
+html body.tv-ui .v3-cat-bar .tabs {
+  background: transparent !important; backdrop-filter: none !important; box-shadow: none !important; border: 0 !important;
+  padding: 0 !important; margin: 0 !important; border-radius: 0 !important; gap: 0.65rem !important;
+  overflow-x: auto !important; scrollbar-width: none !important; display: flex !important; align-items: center !important;
+}
+html body.tv-ui .catalog-nav .tabs::-webkit-scrollbar { display: none !important; }
+html body.tv-ui .catalog-nav .tab,
+html body.tv-ui .catalog-nav #cats .tab,
+html body.tv-ui .catalog-nav button.tab {
+  flex: none !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  border-radius: 999px !important; padding: 0.6rem 1.4rem !important; min-height: 2.9rem !important;
+  font-size: 1.02rem !important; font-weight: 600 !important; letter-spacing: .02em !important;
+  background: rgba(255,255,255,.94) !important; color: #303a52 !important;
+  border: 1.5px solid rgba(36,48,86,.07) !important; box-shadow: 0 3px 10px rgba(36,52,100,.05) !important;
+  transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease !important;
+}
+html body.tv-ui .catalog-nav .tab.active,
+html body.tv-ui .catalog-nav .tab.on,
+html body.tv-ui .catalog-nav .tab[aria-selected="true"] {
+  background: linear-gradient(135deg, #ff6b8b 0%, #ff4d79 100%) !important;
+  color: #ffffff !important; border-color: transparent !important;
+  box-shadow: 0 8px 20px rgba(255,77,121,.28) !important;
+}
+
+/* 3) Home hero, section heads, cards & catalog grid polish */
+html body.tv-ui .home-page .home-main-shell { padding-left: 1.6rem !important; padding-right: 1.6rem !important; padding-bottom: 3rem !important; background: transparent !important; }
+html body.tv-ui .home-page #catalog-head, html body.tv-ui .home-page .sec-head, html body.tv-ui .section-title {
+  font-weight: 700 !important; letter-spacing: .01em !important; color: #1f273d !important;
+}
+html body.tv-ui .card-grid { gap: 1.35rem !important; padding: 0.4rem 0.2rem 1.2rem !important; }
+html body.tv-ui .card-grid .card, html body.tv-ui .card {
+  border-radius: 1.15rem !important; background: #ffffff !important;
+  border: 2px solid rgba(255,255,255,1) !important;
+  box-shadow: 0 8px 22px rgba(32,48,95,.08) !important;
+  overflow: hidden !important; transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease, border-color .18s ease !important;
+}
+html body.tv-ui .card-grid .card .card-title, html body.tv-ui .card .title { font-weight: 600 !important; color: #222b42 !important; }
+html body.tv-ui .card-grid .card .card-sub, html body.tv-ui .card .sub { color: #7c869d !important; }
+
+/* 4) Strong, unmistakable remote focus ring & highlight for TV items (excluding top capsule handled by its own theme too) */
+html body.tv-ui .tv-focus:not(.nr-toc-item) {
+  outline: 3px solid #ff4d79 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px rgba(255,77,121,.22), 0 12px 28px rgba(255,77,121,.18) !important;
+}
+html body.tv-ui .catalog-nav .tab.tv-focus {
+  outline: 3px solid #ff4d79 !important; outline-offset: 2px !important;
+  transform: translateY(-2px) scale(1.06) !important;
+  background: #fff0f5 !important; color: #ff4d79 !important;
+}
+html body.tv-ui .catalog-nav .tab.active.tv-focus {
+  background: linear-gradient(135deg, #ff6b8b 0%, #ff4d79 100%) !important; color: #fff !important;
+}
+html body.tv-ui .card.tv-focus, html body.tv-ui .ph-card.tv-focus, html body.tv-ui .pc-card.tv-focus {
+  border-color: #ff4d79 !important; background-color: #fff7fa !important;
+  transform: translateY(-0.22rem) scale(1.03) !important;
+}
+html body.tv-ui .source-top-add-btn.tv-focus {
+  background: linear-gradient(135deg, #ff6b8b, #ff4d79) !important; color: #fff !important;
+  outline: 3px solid #ff4d79 !important; outline-offset: 3px !important; box-shadow: 0 0 0 6px rgba(255,77,121,.22) !important;
+}
+
+/* 5) TV dialogs, inputs, chips, settings rows & plugin center cards modern polish */
+html body.tv-ui .ymv3-panel { border-radius: 1.5rem !important; box-shadow: 0 24px 64px rgba(15,23,42,.22) !important; border: 1px solid rgba(255,255,255,.85) !important; }
+html body.tv-ui .ymv3-panel .chip, html body.tv-ui .chip {
+  border-radius: 999px !important; font-weight: 600 !important;
+}
+html body.tv-ui input[type="text"], html body.tv-ui input[type="url"], html body.tv-ui input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), html body.tv-ui textarea {
+  border-radius: 0.95rem !important; border: 1.5px solid rgba(36,48,86,.12) !important; background: #f8faff !important;
+  min-height: 3rem !important; font-size: 1.02rem !important; padding: 0.65rem 1rem !important;
+}
+html body.tv-ui .dialog-mask .dialog, html body.tv-ui .sheet, html body.tv-ui .modal {
+  border-radius: 1.5rem !important; box-shadow: 0 26px 70px rgba(15,23,42,.24) !important;
+}
+html body.tv-ui .ph-card, html body.tv-ui .pc-card, html body.tv-ui .set-item, html body.tv-ui .src-item {
+  border-radius: 1.1rem !important; border: 2px solid rgba(36,48,86,.05) !important;
+  box-shadow: 0 6px 18px rgba(30,45,90,.05) !important;
+}
+
+/* 6) Readers on TV fit 100% height cleanly and toc scrollbar never overlaps text */
+html body.tv-ui #novel-reader.nr-root { height: 100dvh !important; }
+html body.tv-ui .nr-toc-list { padding-right: 1.6rem !important; }
+html body.tv-ui .cr-root { height: 100dvh !important; bottom: 0 !important; }
+
+
+/* ===== r20b TV polish & single focus ring (#tv-topbar itself untouched) ===== */
+html body.tv-ui #main#main { top: 8.9rem !important; }
+html body.tv-ui.fullscreen-player #main#main,
+html body.tv-ui body.fullscreen-player #main#main,
+html body.tv-ui #main#main:has(.player-page) { top: 0 !important; }
+
+/* Single crisp remote focus ring (no double border / scale mismatch / stray mouse arrow) */
+html body.tv-ui #tv-cursor#tv-cursor { display: none !important; }
+html body.tv-ui .card.tv-focus, html body.tv-ui .ph-card.tv-focus, html body.tv-ui .pc-card.tv-focus {
+  transform: none !important;
+  outline: none !important;
+  border-color: #ff5c8a !important;
+  box-shadow: 0 8px 24px rgba(255, 77, 121, .16) !important;
+}
+html body.tv-ui .catalog-nav .tab.tv-focus { outline: none !important; box-shadow: 0 6px 18px rgba(255, 92, 138, .25) !important; }
+html body.tv-ui #tv-focus-ring#tv-focus-ring,
+html body.tv-ui.light #tv-focus-ring#tv-focus-ring {
+  border: 3px solid #ff5c8a !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 4px rgba(255, 92, 138, .16), 0 8px 26px rgba(255, 92, 138, .22) !important;
+  border-radius: 1.2rem !important;
+}
+html body.tv-ui #tv-focus-ring .tv-ring-sheen,
+html body.tv-ui #tv-focus-ring .tv-ring-dot { display: none !important; }
+
+/* Sources page: segmented tabs & rows redesigned for TV remote */
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 { padding: .2rem 2.2rem 1rem !important; margin: 0 !important; background: transparent !important; backdrop-filter: none !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .topbar-title { font-size: 1.7rem !important; font-weight: 800 !important; color: #182033 !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn {
+  width: 3rem !important; height: 3rem !important; border-radius: 999px !important;
+  background: #ffffff !important; color: #4a5568 !important; box-shadow: 0 4px 14px rgba(20, 30, 60, .07) !important;
+  border: 1px solid rgba(15, 23, 42, .05) !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tabs#sourceViewTabs {
+  background: #e7edf7 !important; background-image: none !important;
+  border: 1px solid rgba(15, 23, 42, .06) !important; border-radius: 999px !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  margin: .4rem 2.2rem 1.4rem !important; padding: .38rem !important;
+  display: flex !important; align-items: center !important; gap: .4rem !important; height: auto !important; min-height: 0 !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab {
+  flex: 1 !important; min-height: 3.3rem !important; border-radius: 999px !important;
+  background: transparent !important; background-image: none !important; border: 2px solid transparent !important;
+  color: #4b5565 !important; font-size: 1.18rem !important; font-weight: 650 !important; box-shadow: none !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab.active {
+  background: #ffffff !important; color: #ff4d79 !important;
+  box-shadow: 0 6px 18px rgba(25, 35, 65, .09) !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab.tv-focus { border-color: #ff5c8a !important; outline: none !important; }
+html body.tv-ui .sources-page-v3 .source-view-ink { display: none !important; }
+html body.tv-ui .sources-page-v3 .source-pager, html body.tv-ui .sources-page-v3 .source-pane { padding-top: 0 !important; }
+html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 2.2rem !important; display: flex !important; flex-direction: column !important; gap: .85rem !important; }
+html body.tv-ui .sources-page-v3 .store-item {
+  background: #ffffff !important; border: 1px solid rgba(15, 23, 42, .05) !important; border-radius: 1.2rem !important;
+  padding: 1.05rem 1.35rem !important; min-height: 5.6rem !important; margin: 0 !important;
+  display: flex !important; align-items: center !important; gap: 1rem !important; box-shadow: 0 4px 14px rgba(20, 30, 60, .04) !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .store-icon { width: 3.3rem !important; height: 3.3rem !important; border-radius: .95rem !important; font-size: 1.35rem !important; flex: none !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-body { flex: 1 !important; min-width: 0 !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-name { font-size: 1.28rem !important; font-weight: 700 !important; color: #182033 !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-desc,
+html body.tv-ui .sources-page-v3 .store-item .store-ver { font-size: .98rem !important; color: #7d8799 !important; margin-top: .2rem !important; }
+html body.tv-ui .sources-page-v3 .store-item .move-btns { flex-direction: row !important; gap: .35rem !important; align-items: center !important; }
+html body.tv-ui .sources-page-v3 .store-item .move-btns .icon-btn { width: 2.6rem !important; height: 2.6rem !important; background: #f3f6fb !important; border-radius: .8rem !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] { width: 2.9rem !important; height: 2.9rem !important; background: #f3f6fb !important; border-radius: .85rem !important; }
+html body.tv-ui .sources-page-v3 .store-item.tv-focus { border-color: #ff5c8a !important; background: #fffafb !important; outline: none !important; }
+html body.tv-ui .source-view-tabs#sourceViewTabs { border: 1px solid rgba(15, 23, 42, .06) !important; }
+
+
+/* ===== r20c single unified focus ring ===== */
+html body.tv-ui .tv-focus { outline: none !important; }
+html body.tv-ui .card.tv-focus, html body.tv-ui .ph-card.tv-focus, html body.tv-ui .pc-card.tv-focus {
+  border-color: rgba(15, 23, 42, .06) !important;
+}
+html body.tv-ui .icon-btn.tv-focus, html body.tv-ui .p-text-btn.tv-focus {
+  border-color: rgba(15, 23, 42, .05) !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab.tv-focus { border-color: transparent !important; }
+html body.tv-ui #tv-focus-ring#tv-focus-ring,
+html body.tv-ui.light #tv-focus-ring#tv-focus-ring {
+  transition: left .13s ease, top .13s ease, width .13s ease, height .13s ease, border-radius .13s ease, opacity .1s ease !important;
+}
+html body.tv-ui #tv-focus-ring#tv-focus-ring.no-anim { transition: none !important; }
+
+
+/* ==========================================================================
+   r21 TV 全局视觉重构：真全屏铺满、浅色高对比文字、实色弹窗、收藏历史重设计、
+   公告按钮优化、单焦点环与现代化配色
+   ========================================================================== */
+html, body.tv-ui {
+  margin: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  left: 0 !important;
+  right: 0 !important;
+  overflow-x: hidden !important;
+}
+html body.tv-ui.light, html body.tv-ui.tv-light { background-color: #eef2fb !important; background: #eef2fb !important; }
+html body.tv-ui.light #app, html body.tv-ui.light #main, html body.tv-ui.light #page {
+  background-color: transparent !important;
+  left: 0 !important;
+}
+body.tv-ui .p-error { background: rgba(4, 8, 18, 0.92) !important; color: #f8fafc !important; }
+body.tv-ui .p-error #err-msg { color: #ffffff !important; font-size: 22px !important; font-weight: 600 !important; line-height: 1.5 !important; letter-spacing: 0.01em; }
+body.tv-ui .p-error .btn { min-height: 52px !important; font-size: 18px !important; padding: 0 28px !important; border-radius: 999px !important; }
+body.tv-ui .p-error .btn:not(.btn-primary) { background: #f8fafc !important; color: #0f172a !important; }
+
+/* 1. Chips / Tabs / Dst pills on light theme: dark crisp text on clean pill, rich accent when active */
+html body.tv-ui.light #app .chip:not(.active), html body.tv-ui.light .chip:not(.active),
+html body.tv-ui.light .ymv3-panel .chip:not(.active), html body.tv-ui.light .ymv3-backdrop ~ .ymv3-panel .chip:not(.active),
+html body.tv-ui.light #app .tab:not(.active), html body.tv-ui.light .tab:not(.active),
+html body.tv-ui.light .ymv3-panel .tab:not(.active),
+html body.tv-ui.light #app .scope-tab:not(.active), html body.tv-ui.light .scope-tab:not(.active),
+html body.tv-ui.light #app .discover-main-tab:not(.active), html body.tv-ui.light #app .discover-subtab:not(.active),
+html body.tv-ui.light .ep-btn:not(.active), html body.tv-ui.light .ps-chip:not(.active), html body.tv-ui.light .pa2-tab:not(.active),
+html body.tv-ui.light .line-chips > button:not(.active), html body.tv-ui.light .range-tabs > button:not(.active),
+html body.tv-ui.light .live-cat:not(.active), html body.tv-ui.light .library-node:not(.active),
+html body.tv-ui.light .ymv3-panel .ep-btn:not(.active), html body.tv-ui.light .ymv3-panel .ps-chip:not(.active) {
+  background: #f1f5fc !important;
+  background-image: none !important;
+  color: #1e293b !important;
+  border: 1.5px solid #e2e8f2 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03) !important;
+}
+html body.tv-ui.light #app .chip.active, html body.tv-ui.light .chip.active,
+html body.tv-ui.light .ymv3-panel .chip.active,
+html body.tv-ui.light #app .tab.active, html body.tv-ui.light .tab.active,
+html body.tv-ui.light .ymv3-panel .tab.active,
+html body.tv-ui.light .scope-tab.active, html body.tv-ui.light .discover-main-tab.active, html body.tv-ui.light .discover-subtab.active,
+html body.tv-ui.light .ep-btn.active, html body.tv-ui.light .ps-chip.active, html body.tv-ui.light .pa2-tab.active,
+html body.tv-ui.light .line-chips > button.active, html body.tv-ui.light .range-tabs > button.active,
+html body.tv-ui.light .live-cat.active {
+  background: #ffe1ec !important;
+  background-image: none !important;
+  color: #c9184a !important;
+  border: 1.5px solid #ff7aa2 !important;
+  box-shadow: 0 2px 10px rgba(241, 70, 120, 0.14) !important;
+}
+html body.tv-ui.light .chip > *, html body.tv-ui.light .tab > *, html body.tv-ui.light .scope-tab > *,
+html body.tv-ui.light .ep-btn > *, html body.tv-ui.light .ps-chip > *, html body.tv-ui.light .live-cat > * {
+  color: inherit !important;
+}
+html body.tv-ui.light .dst, html body.tv-ui.light .dst-seg, html body.tv-ui.light [class*="dst-tabs"] {
+  background: #e9eef9 !important;
+  color: #1e293b !important;
+}
+html body.tv-ui.light .dst-label { color: #334155 !important; }
+html body.tv-ui.light .dst.active .dst-label, html body.tv-ui.light .dst.on .dst-label,
+html body.tv-ui.light .active > .dst-label, html body.tv-ui.light button.active span.dst-label {
+  color: #ffffff !important;
+}
+html body.tv-ui.light .category-filter strong, html body.tv-ui.light .filter-row strong,
+html body.tv-ui.light .ymv3-panel strong { color: inherit; }
+
+/* 2. Popups & sheets: solid opaque surfaces, crisp typography, centered wide bottom-sheet */
+html body.tv-ui .ymv3-backdrop { z-index: 1500 !important; background: rgba(15, 23, 42, 0.46) !important; backdrop-filter: blur(5px) !important; -webkit-backdrop-filter: blur(5px) !important; }
+html body.tv-ui.light .ymv3-panel, html body.tv-ui.light .ymv3-panel.mode-sheet {
+  z-index: 1600 !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.08) !important;
+  box-shadow: 0 -16px 56px rgba(15, 23, 42, 0.22), 0 20px 50px rgba(15, 23, 42, 0.12) !important;
+}
+html body.tv-ui.light .ymv3-panel.mode-sheet {
+  left: 0 !important; right: 0 !important; bottom: 0 !important; top: auto !important;
+  width: 100% !important; max-width: 100% !important; transform: none !important;
+  border-radius: 28px 28px 0 0 !important;
+  max-height: 88vh !important;
+}
+html body.tv-ui.light .ymv3-panel .ymv3-head, html body.tv-ui.light .ymv3-panel .ymv3-body,
+html body.tv-ui.light .ymv3-panel .ymv3-foot, html body.tv-ui.light .ymv3-panel [class*="body"],
+html body.tv-ui.light .ymv3-panel [class*="head"], html body.tv-ui.light .ymv3-panel [class*="foot"] {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body.tv-ui.light .ymv3-panel.mode-sheet .ymv3-head {
+  padding: 24px 44px 14px !important; border-bottom: 1px solid #eef2f7 !important;
+}
+html body.tv-ui.light .ymv3-panel.mode-sheet .ymv3-head h3,
+html body.tv-ui.light .ymv3-panel .ymv3-title { font-size: 24px !important; font-weight: 800 !important; color: #0f172a !important; }
+html body.tv-ui.light .ymv3-panel .ymv3-x { width: 44px !important; height: 44px !important; background: #f1f5f9 !important; color: #334155 !important; border-radius: 50% !important; }
+html body.tv-ui.light .ymv3-panel.mode-sheet .ymv3-body {
+  padding: 18px 44px 24px !important;
+  overflow-y: auto !important;
+  max-height: 60vh !important;
+  flex: 1 1 auto !important; min-height: 0 !important;
+}
+html body.tv-ui.light .ymv3-panel .chip {
+  font-size: 17px !important; padding: 11px 24px !important; min-height: 48px !important;
+  border-radius: 999px !important; font-weight: 650 !important; margin: 4px 6px !important;
+}
+html body.tv-ui.light .ymv3-panel .ymv3-foot {
+  padding: 16px 44px 24px !important; border-top: 1px solid #eef2f7 !important;
+  display: flex !important; align-items: center !important; justify-content: flex-end !important; gap: 16px !important;
+}
+html body.tv-ui.light .ymv3-panel .ymv3-foot .btn,
+html body.tv-ui.light .ymv3-panel button.btn-primary {
+  min-height: 52px !important; font-size: 18px !important; padding: 0 34px !important; border-radius: 999px !important;
+}
+html body.tv-ui.light .ymv3-panel button.btn:not(.btn-primary) {
+  background: #f1f5f9 !important; color: #1e293b !important; border: 1.5px solid #e2e8f0 !important;
+}
+/* Filter group labels inside popups (类型/地区/年代/排序 etc.) */
+html body.tv-ui.light .ymv3-panel [class*="group"] > strong,
+html body.tv-ui.light .ymv3-panel [class*="label"],
+html body.tv-ui.light .ymv3-panel h4, html body.tv-ui.light .ymv3-panel legend {
+  font-size: 18px !important; color: #1e293b !important; font-weight: 750 !important; opacity: 1 !important;
+}
+html body.tv-ui.light .category-filter strong, html body.tv-ui.light #discoverFilters strong,
+html body.tv-ui.light .catalog-filter strong { color: #334155 !important; font-size: 15px !important; }
+
+/* 3. History & Favorites TV redesign */
+html body.tv-ui.light .library-timeline-page .library-sticky-head {
+  position: relative !important; top: auto !important; z-index: 5 !important;
+  background: transparent !important; background-color: transparent !important;
+  box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  border-bottom: 0 !important; padding: 0 0 4px !important;
+}
+html body.tv-ui.light .library-timeline-page .library-date-tabs-v4,
+html body.tv-ui.light .library-timeline-page .library-date-tabs { display: none !important; }
+html body.tv-ui.light .library-timeline-page .topbar { background: transparent !important; padding: 14px 28px 12px !important; border: 0 !important; box-shadow: none !important; }
+html body.tv-ui.light .library-timeline-page .topbar-title { font-size: 26px !important; font-weight: 800 !important; color: #0f172a !important; letter-spacing: 0.01em; }
+html body.tv-ui.light .library-timeline-page .topbar .icon-btn {
+  width: 46px !important; height: 46px !important; border-radius: 50% !important; background: #ffffff !important;
+  color: #334155 !important; border: 1px solid #e6ebf5 !important; box-shadow: 0 4px 12px rgba(15,23,42,0.06) !important;
+}
+html body.tv-ui.light .library-timeline-page #type-filter-row { position: relative; z-index: 40 !important; }
+html body.tv-ui.light .library-timeline-page .lib-type-row {
+  padding: 8px 28px 14px !important; background: transparent !important; display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 18px !important;
+}
+html body.tv-ui.light .library-timeline-page .lib-type-left { font-size: 17px !important; color: #334155 !important; font-weight: 650; gap: 10px !important; }
+html body.tv-ui.light .library-timeline-page .lib-type-left small { font-size: 15px !important; color: #475569 !important; background: #e4eaf6 !important; padding: 3px 12px !important; border-radius: 999px !important; }
+html body.tv-ui.light .library-timeline-page .lib-dd-btn {
+  font-size: 17px !important; padding: 11px 22px !important; min-height: 48px !important; border-radius: 999px !important;
+  background: #ffffff !important; color: #0f172a !important; border: 1.5px solid #dde4f0 !important; box-shadow: 0 4px 14px rgba(15,23,42,0.05) !important;
+}
+html body.tv-ui.light .library-timeline-page .lib-dd-btn svg { width: 18px !important; height: 18px !important; color: #475569 !important; }
+html body.tv-ui.light .library-timeline-page .lib-dd-menu {
+  background: #ffffff !important; border: 1px solid #e2e8f0 !important; border-radius: 16px !important; z-index: 5000 !important; padding: 8px !important; min-width: 200px !important;
+}
+html body.tv-ui.light .library-timeline-page .lib-dd-item { font-size: 16px !important; color: #1e293b !important; padding: 12px 16px !important; min-height: 44px !important; }
+html body.tv-ui.light .library-timeline-page .lib-dd-item.on { color: #c9184a !important; background: #fff0f5 !important; }
+
+html body.tv-ui.light .library-timeline-page .rowlist { padding: 0 28px 40px !important; background: transparent !important; }
+html body.tv-ui.light .library-timeline-page .library-day-group { margin: 10px 0 24px 0 !important; padding: 0 !important; background: transparent !important; border: 0 !important; }
+html body.tv-ui.light .library-timeline-page .library-day-group::before { display: none !important; content: none !important; }
+html body.tv-ui.light .library-timeline-page .library-day-heading {
+  position: relative !important; display: flex !important; align-items: center !important; gap: 10px !important;
+  height: auto !important; min-height: 44px !important; margin: 12px 0 14px 0 !important; padding: 6px 4px !important;
+  background: transparent !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important;
+}
+html body.tv-ui.light .library-timeline-page .library-day-heading i {
+  position: static !important; transform: none !important; left: auto !important; top: auto !important;
+  width: 10px !important; height: 10px !important; min-width: 10px !important; margin: 0 !important;
+  background: #ec4d86 !important; box-shadow: 0 0 0 4px rgba(236,77,134,0.14) !important; border: 0 !important;
+}
+html body.tv-ui.light .library-timeline-page .library-day-heading strong { font-size: 20px !important; font-weight: 800 !important; color: #0f172a !important; }
+html body.tv-ui.light .library-timeline-page .library-day-heading span {
+  font-size: 14px !important; color: #475569 !important; background: #e4eaf6 !important; padding: 3px 12px !important; border-radius: 999px !important; font-weight: 700 !important;
+}
+html body.tv-ui.light .library-timeline-page .library-day-items {
+  display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 18px !important; width: 100% !important; padding: 0 !important;
+}
+html body.tv-ui.light .library-timeline-page .library-day-items > .row {
+  margin: 0 !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important;
+  background: #ffffff !important; border: 1.5px solid rgba(226, 232, 240, 0.95) !important; border-radius: 20px !important;
+  padding: 14px !important; min-height: 124px !important; display: flex !important; align-items: center !important; gap: 16px !important;
+  box-shadow: 0 6px 20px rgba(20, 32, 64, 0.045) !important; text-align: left !important;
+}
+html body.tv-ui.light .library-timeline-page .row-cover,
+html body.tv-ui.light .library-timeline-page .row-cover:not(.portrait) {
+  width: 136px !important; height: 96px !important; min-width: 136px !important; max-width: 136px !important;
+  border-radius: 12px !important; overflow: hidden !important; flex: none !important; aspect-ratio: auto !important; background: #e8edf6 !important; position: relative !important;
+}
+html body.tv-ui.light .library-timeline-page .row-cover.portrait { width: 78px !important; height: 108px !important; min-width: 78px !important; max-width: 78px !important; }
+html body.tv-ui.light .library-timeline-page .row-cover img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block !important; }
+html body.tv-ui.light .library-timeline-page .row-cover .dur { font-size: 12px !important; background: rgba(15,23,42,0.78) !important; color: #fff !important; padding: 1px 6px !important; border-radius: 6px !important; }
+html body.tv-ui.light .library-timeline-page .row-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; display: flex !important; flex-direction: column !important; justify-content: center !important; }
+html body.tv-ui.light .library-timeline-page .row-title { font-size: 19px !important; font-weight: 750 !important; color: #0f172a !important; line-height: 1.35 !important; margin-bottom: 6px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; }
+html body.tv-ui.light .library-timeline-page .row-sub { font-size: 14px !important; color: #475569 !important; line-height: 1.4 !important; margin-bottom: 8px !important; white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; opacity: 1 !important; }
+html body.tv-ui.light .library-timeline-page .row-meta { font-size: 13.5px !important; color: #5b6478 !important; margin-top: 6px !important; opacity: 1 !important; }
+html body.tv-ui.light .library-timeline-page .progress-mini { height: 5px !important; background: #edf1f7 !important; border-radius: 999px !important; overflow: hidden; }
+html body.tv-ui.light .library-timeline-page .progress-mini i { background: linear-gradient(90deg, #fb7299, #ff8fab) !important; border-radius: 999px !important; }
+html body.tv-ui.light .library-timeline-page .row .icon-btn.small { flex: none !important; width: 36px !important; height: 36px !important; color: #64748b !important; background: #f1f5f9 !important; }
+
+/* 4. Settings & card meta legibility */
+html body.tv-ui.light .set-sub, html body.tv-ui.light .set-item .set-sub { color: #5b6478 !important; font-size: 15px !important; opacity: 1 !important; }
+html body.tv-ui.light .set-title, html body.tv-ui.light .set-item strong { color: #0f172a !important; font-size: 17px !important; }
+html body.tv-ui.light .card-linear-meta, html body.tv-ui.light .rank-item-sub, html body.tv-ui.light .v3-s-text { color: #56627a !important; font-size: 12px !important; }
+html body.tv-ui.light .ph-card { color: #334155 !important; }
+html body.tv-ui.light .rank-num { color: #64748b !important; }
+html body.tv-ui.light .rank-num.r1, html body.tv-ui.light .rank-num.r2, html body.tv-ui.light .rank-num.r3 { color: #ffffff !important; }
+html body.tv-ui.light .feed-copy { color: #d6336c !important; }
+
+/* 5. Notice dialog on TV: buttons always visible, high contrast, remote-friendly */
+html body.tv-ui .remote-mask { z-index: 2147482000 !important; background: rgba(15, 23, 42, 0.52) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
+html body.tv-ui.light .remote-dialog {
+  background: #ffffff !important; color: #0f172a !important; max-height: 86vh !important; border-radius: 28px !important;
+  display: flex !important; flex-direction: column !important; overflow: hidden !important; padding: 28px 32px 24px !important;
+}
+html body.tv-ui.light .remote-header { flex: 0 0 auto !important; }
+html body.tv-ui.light .remote-header h2 { color: #0f172a !important; font-size: 24px !important; font-weight: 800 !important; }
+html body.tv-ui.light .remote-kicker { color: #4f6bfe !important; font-size: 14px !important; font-weight: 700 !important; }
+html body.tv-ui.light .remote-content { flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important; color: #1e293b !important; font-size: 18px !important; line-height: 1.65 !important; }
+html body.tv-ui.light .notice-mute-tip { color: #526078 !important !important; font-size: 14px !important; opacity: 1 !important; }
+html body.tv-ui.light .remote-actions {
+  flex: 0 0 auto !important; display: flex !important; flex-wrap: wrap !important; justify-content: flex-end !important;
+  gap: 14px !important; padding-top: 22px !important; margin-top: 4px !important; background: #ffffff !important;
+}
+html body.tv-ui.light .remote-actions .btn {
+  min-height: 50px !important; font-size: 17px !important; font-weight: 700 !important; padding: 0 24px !important; border-radius: 999px !important;
+  background: #f1f5f9 !important; color: #1e293b !important; border: 1.5px solid #dde4f0 !important; opacity: 1 !important; visibility: visible !important;
+}
+html body.tv-ui.light .remote-actions .notice-mute-btn {
+  background: #eef4ff !important; color: #1d4ed8 !important; border-color: #bfd3ff !important; font-weight: 750 !important;
+}
+html body.tv-ui.light .remote-actions .btn.btn-primary {
+  background: linear-gradient(135deg, #4d8bff 0%, #6a5cff 100%) !important; color: #ffffff !important; border-color: transparent !important;
+}
+
+/* 6. Clean single TV focus ring (no double borders on focused buttons/chips) */
+body.tv-ui #app .tv-focus, body.tv-ui .tv-focus { outline: none !important; }
+html body.tv-ui.light #tv-focus-ring {
+  border: 3px solid #ff4d88 !important; border-radius: 18px !important;
+  box-shadow: 0 0 0 4px rgba(255, 77, 136, 0.18), 0 8px 26px rgba(255, 77, 136, 0.28) !important;
+}
+html body.tv-ui .ymv3-panel.tv-overlay-open, html body.tv-ui .ymv3-panel { --tv-modal-open: 1; }
+
+html body.tv-ui.light .ymv3-panel strong, html body.tv-ui.light #app .category-filter strong, html body.tv-ui.light #discoverFilters strong, html body.tv-ui.light .filter-group strong { color: #1e293b !important; font-size: 17px !important; }
+html body.tv-ui.light .ymv3-panel .chip.chip.chip.active, html body.tv-ui.light #app .chip.chip.chip.active, html body.tv-ui.light .chip.chip.chip.active { color: #b81443 !important; background: #ffe3ed !important; border-color: #ff7aa2 !important; }
+html body.tv-ui.light .ymv3-panel .chip.chip.chip.active * { color: #b81443 !important; }
+html body.tv-ui.light .ymv3-panel .ymv3-foot { justify-content: center !important; }
+html body.tv-ui.light .ymv3-panel .ymv3-foot .btn { min-width: 260px !important; }
+
+
+/* =====================================================================
+   r22 TV full visual & geometry overhaul (appended last, highest priority)
+   ===================================================================== */
+html { font-size: min(0.8333vw, 1.4815vh) !important; }
+html, body.tv-ui, body.tv-ui *, body.tv-ui input, body.tv-ui button, body.tv-ui textarea {
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
+}
+
+/* Clean single remote focus ring; never scale buttons/rows or stack double borders */
+html body.tv-ui .tv-focus { outline: none !important; }
+html body.tv-ui .btn.tv-focus,
+html body.tv-ui .icon-btn.tv-focus,
+html body.tv-ui .chip.tv-focus,
+html body.tv-ui .tab.tv-focus,
+html body.tv-ui .switch.tv-focus,
+html body.tv-ui .set-item.tv-focus,
+html body.tv-ui .store-item.tv-focus,
+html body.tv-ui .source-view-tab.tv-focus,
+html body.tv-ui .pan-quick-chip.tv-focus,
+html body.tv-ui .app-menu-option.tv-focus,
+html body.tv-ui .remote-close.tv-focus {
+  transform: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: inherit;
+}
+html body.tv-ui .btn.tv-focus { border-color: transparent !important; }
+html body.tv-ui .chip.tv-focus { border-color: transparent !important; }
+html body.tv-ui #tv-focus-ring#tv-focus-ring,
+html body.tv-ui.light #tv-focus-ring#tv-focus-ring {
+  border: 3px solid #ff4d88 !important;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 3px rgba(255, 77, 136, .14), 0 6px 18px rgba(255, 77, 136, .16) !important;
+  border-radius: 18px;
+  padding: 0 !important;
+}
+
+/* Remove double top clearance under fixed #tv-topbar on EVERY TV page */
+html body.tv-ui #main { top: 6.95rem !important; bottom: 0 !important; left: 0 !important; right: 0 !important; }
+html body.tv-ui #page.page { padding-top: 0 !important; margin-top: 0 !important; }
+html body.tv-ui #page .topbar,
+html body.tv-ui #page .topbar.sources-topbar-r20,
+html body.tv-ui .library-sticky-head .topbar,
+html body.tv-ui.platform-android.immersive-status:not(.fullscreen-player) #page .topbar:not(.sheet .topbar):not(.ymv3-panel .topbar),
+html body.tv-ui.platform-android.immersive-status:not(.fullscreen-player) .library-sticky-head .topbar {
+  padding-top: 6px !important;
+  padding-bottom: 12px !important;
+  min-height: 0 !important;
+  height: auto !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body.tv-ui #page .topbar-title { font-size: 28px !important; font-weight: 800 !important; color: #101828 !important; letter-spacing: .01em; }
+
+/* Light porcelain surfaces stay readable regardless of theme class state */
+html body.tv-ui:not(.player-open) {
+  --tv-ink: #0f172a; --tv-ink2: #475569; --tv-ink3: #64748b; --tv-accent: #3b6ef6; --tv-pink: #ff4d88;
+  color: #0f172a;
+}
+html body.tv-ui:not(.player-open) .ph-page, html body.tv-ui:not(.player-open) .pc-page { color: #0f172a !important; }
+html body.tv-ui:not(.player-open) .ph-topbar h2, html body.tv-ui:not(.player-open) .pc-topbar h2,
+html body.tv-ui:not(.player-open) .ph-topbar .ph-title, html body.tv-ui:not(.player-open) .pc-title { color: #0f172a !important; font-weight: 800 !important; }
+
+/* ---------- Announcement / Remote Dialog ---------- */
+html body.tv-ui .remote-mask#overlay-mask, html body.tv-ui .remote-mask { z-index: 9600; background: rgba(15, 23, 42, .34) !important; }
+html body.tv-ui .remote-dialog.remote-dialog {
+  width: min(68vw, 1240px) !important;
+  max-width: 90vw !important;
+  height: auto !important;
+  max-height: 88vh !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  border: 1px solid rgba(214, 226, 246, .95) !important;
+  border-radius: 32px !important;
+  box-shadow: 0 32px 90px rgba(15, 23, 42, .26) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  color: #0f172a !important;
+}
+html body.tv-ui .remote-dialog .remote-header {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 20px !important;
+  padding: 24px 36px 18px !important;
+  background: #ffffff !important;
+  border: 0 !important;
+  border-bottom: 1px solid #eef2f9 !important;
+  margin: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-header img {
+  width: 58px !important; height: 58px !important; min-width: 58px !important;
+  border-radius: 16px !important; flex: none !important;
+  box-shadow: 0 6px 16px rgba(77, 107, 254, .22) !important;
+}
+html body.tv-ui .remote-dialog .remote-header > div { flex: 1 1 auto !important; min-width: 0 !important; display: flex !important; flex-direction: column !important; gap: 2px !important; }
+html body.tv-ui .remote-dialog .remote-kicker {
+  font-size: 15px !important; font-weight: 800 !important; color: #4d6bfe !important;
+  letter-spacing: .08em !important; line-height: 1.3 !important;
+}
+html body.tv-ui .remote-dialog .remote-header h2 {
+  margin: 0 !important; padding: 0 !important;
+  font-size: 30px !important; font-weight: 850 !important; line-height: 1.25 !important;
+  color: #0f172a !important; letter-spacing: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-close,
+html body.tv-ui .remote-dialog .remote-close.tv-focus {
+  flex: none !important; margin-left: auto !important;
+  width: 46px !important; height: 46px !important; min-width: 46px !important; min-height: 46px !important;
+  border-radius: 50% !important; background: #f2f5fa !important; color: #475569 !important;
+  border: 1px solid #e5ebf5 !important; font-size: 22px !important; line-height: 1 !important;
+  transform: none !important; box-shadow: none !important; padding: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-content {
+  flex: 0 1 auto !important;
+  min-height: 0 !important;
+  max-height: calc(88vh - 214px) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  padding: 22px 40px 18px !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  font-size: 21px !important;
+  line-height: 1.68 !important;
+  color: #1e293b !important;
+  box-sizing: border-box !important;
+}
+html body.tv-ui .remote-dialog .remote-notice-text {
+  display: block !important;
+  width: 100% !important; max-width: 100% !important;
+  height: auto !important; max-height: none !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important;
+  font-size: 21px !important; font-weight: 500 !important; line-height: 1.68 !important;
+  color: #1e293b !important; opacity: 1 !important;
+  white-space: pre-wrap !important; overflow: visible !important;
+  overflow-wrap: anywhere !important; word-break: break-word !important;
+}
+html body.tv-ui .remote-dialog .remote-notice-text a,
+html body.tv-ui .remote-dialog .remote-content a {
+  color: #1d4ed8 !important; text-decoration: underline !important;
+  text-decoration-color: rgba(29, 78, 216, .35) !important; border-bottom: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-notice-img { max-width: 100% !important; max-height: 42vh !important; border-radius: 16px !important; display: block; margin: 12px auto !important; }
+html body.tv-ui .remote-dialog .notice-mute-tip {
+  margin: 16px 0 0 !important; padding: 10px 14px !important;
+  background: #f5f8fd !important; border: 1px solid #e6eefb !important; border-radius: 12px !important;
+  font-size: 14px !important; font-weight: 500 !important; line-height: 1.45 !important; color: #475569 !important;
+}
+html body.tv-ui .remote-dialog .remote-actions.remote-actions {
+  flex: 0 0 auto !important;
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+  justify-content: center !important; align-items: center !important;
+  width: 100% !important; gap: 20px !important;
+  padding: 16px 40px 30px !important; margin: 0 !important;
+  background: #ffffff !important; border: 0 !important; border-top: 1px solid #f3f6fc !important;
+  box-sizing: border-box !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .btn,
+html body.tv-ui .remote-dialog .remote-actions .btn.tv-focus {
+  flex: 1 1 0 !important; width: auto !important; max-width: 320px !important;
+  min-width: 0 !important; height: 58px !important; min-height: 58px !important; max-height: 58px !important;
+  padding: 0 20px !important; margin: 0 !important;
+  font-size: 20px !important; font-weight: 750 !important; line-height: 1.2 !important; white-space: nowrap !important;
+  border-radius: 999px !important; transform: none !important; box-shadow: 0 4px 12px rgba(15, 23, 42, .04) !important;
+  display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  box-sizing: border-box !important; cursor: pointer !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .btn:not(.btn-primary) {
+  background: #f1f5f9 !important; background-image: none !important; color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .notice-mute-btn,
+html body.tv-ui .remote-dialog .remote-actions .notice-mute-btn.tv-focus {
+  background: #eaf2ff !important; background-image: none !important; color: #1d4ed8 !important;
+  border: 1.5px solid #bfd6ff !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .btn-primary,
+html body.tv-ui .remote-dialog .remote-actions .btn-primary.tv-focus {
+  background: linear-gradient(135deg, #4b8bff 0%, #5a6bff 100%) !important;
+  color: #ffffff !important; border: 0 !important;
+}
+
+/* ---------- Settings page full redesign ---------- */
+html body.tv-ui #page #groups { padding: 8px 40px 44px !important; gap: 24px !important; align-items: start !important; }
+html body.tv-ui #page .set-group,
+html body.tv-ui #page .set-group[data-design] {
+  background: #ffffff !important; background-image: none !important;
+  border: 1px solid #e6edf8 !important; border-radius: 24px !important;
+  box-shadow: 0 8px 28px rgba(24, 40, 84, .05) !important;
+  padding: 0 0 8px !important; margin: 0 0 24px !important;
+  overflow: hidden !important; backdrop-filter: none !important;
+}
+html body.tv-ui #page .set-group .set-group-title {
+  display: block !important; padding: 20px 24px 10px !important; margin: 0 !important;
+  background: #ffffff !important; color: #3b6ef6 !important;
+  font-size: 16px !important; font-weight: 800 !important; letter-spacing: .05em !important; line-height: 1.3 !important;
+}
+html body.tv-ui #page .set-group .set-item,
+html body.tv-ui #page .set-group .set-item.clickable {
+  position: relative !important;
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+  align-items: center !important; justify-content: flex-start !important;
+  gap: 18px !important; width: 100% !important;
+  padding: 18px 24px !important; margin: 0 !important;
+  min-height: 88px !important; height: auto !important;
+  background: #ffffff !important; background-image: none !important;
+  border: 0 !important; border-top: 1px solid #f1f5fb !important;
+  border-radius: 0 !important; box-shadow: none !important;
+  transform: none !important; box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+html body.tv-ui #page .set-group .set-item:first-of-type { border-top: 0 !important; }
+html body.tv-ui #page .set-group .set-item .set-icon {
+  flex: none !important; width: 46px !important; height: 46px !important; min-width: 46px !important; max-width: 46px !important;
+  border-radius: 14px !important; background: linear-gradient(135deg, #eef4ff, #f2efff) !important;
+  color: #3b6ef6 !important; display: grid !important; place-items: center !important; margin: 0 !important; padding: 0 !important;
+}
+html body.tv-ui #page .set-group .set-item .set-icon svg { width: 23px !important; height: 23px !important; stroke: #3b6ef6 !important; }
+html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; display: block !important; margin: 0 !important; padding: 0 !important; }
+html body.tv-ui #page .set-group .set-item .set-label {
+  display: block !important; margin: 0 !important; padding: 0 !important;
+  font-size: 20px !important; font-weight: 750 !important; line-height: 1.32 !important; color: #0f172a !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html body.tv-ui #page .set-group .set-item .set-sub {
+  display: block !important; margin: 5px 0 0 !important; padding: 0 !important;
+  font-size: 15px !important; font-weight: 400 !important; line-height: 1.42 !important; color: #5b6b84 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html body.tv-ui #page .set-group .set-item > .muted, html body.tv-ui #page .set-group .set-item .set-val {
+  flex: none !important; font-size: 15px !important; color: #64748b !important; max-width: 34% !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html body.tv-ui #page .set-group .set-item > .chevron, html body.tv-ui #page .set-group .set-item > .set-chev { flex: none !important; color: #94a3b8 !important; font-size: 22px !important; }
+
+/* Unified switch geometry (thumb never protrudes) */
+html body.tv-ui .switch, html body.tv-ui #page .set-group .switch, html body.tv-ui #page .store-item .switch {
+  position: relative !important; flex: none !important;
+  width: 56px !important; height: 32px !important; min-width: 56px !important; max-width: 56px !important;
+  min-height: 32px !important; max-height: 32px !important;
+  padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 999px !important;
+  background: #d9e2f0 !important; background-image: none !important; box-shadow: none !important;
+  box-sizing: border-box !important; transform: none !important; outline: none !important;
+}
+html body.tv-ui .switch::after, html body.tv-ui #page .set-group .switch::after, html body.tv-ui #page .store-item .switch::after {
+  content: "" !important; position: absolute !important; top: 3px !important; left: 3px !important;
+  width: 26px !important; height: 26px !important; min-width: 0 !important; max-width: none !important;
+  margin: 0 !important; border: 0 !important; border-radius: 50% !important; background: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .22) !important; transform: none !important;
+  transition: left .18s ease, background-color .18s ease !important;
+}
+html body.tv-ui .switch.on, html body.tv-ui #page .set-group .switch.on, html body.tv-ui #page .store-item .switch.on {
+  background: linear-gradient(135deg, #4d8bff, #5b6bff) !important;
+}
+html body.tv-ui .switch.on::after, html body.tv-ui #page .set-group .switch.on::after, html body.tv-ui #page .store-item .switch.on::after { left: 27px !important; }
+
+/* Settings cookie / quick pills -> clean blue capsules */
+html body.tv-ui #page .pan-quick-chip, html body.tv-ui #page .set-group .pan-quick-chip {
+  background: #f2f6ff !important; color: #2f5bd7 !important; border: 1px solid #dbe7ff !important;
+  font-size: 15px !important; font-weight: 700 !important; padding: 8px 18px !important; line-height: 1.2 !important;
+  border-radius: 999px !important; box-shadow: none !important; transform: none !important;
+}
+html body.tv-ui #page .set-group .chip { font-size: 15px !important; color: #334155 !important; background: #f3f6fb !important; }
+
+/* ---------- Video sources page redesign ---------- */
+html body.tv-ui .sources-page-v3 .source-view-tabs#sourceViewTabs,
+html body.tv-ui .sources-page-v3 .source-view-tabs {
+  margin: 4px 40px 18px !important; padding: 5px !important;
+  height: auto !important; min-height: 0 !important;
+  border-radius: 999px !important; background: #e6edf8 !important; border: 0 !important; box-shadow: none !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab,
+html body.tv-ui .sources-page-v3 .source-view-tab.active {
+  min-height: 46px !important; height: 46px !important; padding: 0 24px !important;
+  font-size: 17px !important; font-weight: 750 !important; border-radius: 999px !important; transform: none !important;
+}
+html body.tv-ui .sources-page-v3 .source-view-tab:not(.active) { color: #475569 !important; background: transparent !important; }
+html body.tv-ui .sources-page-v3 .source-view-tab.active { background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 4px 12px rgba(24,40,84,.08) !important; }
+html body.tv-ui .sources-page-v3 .source-view-tab .dot, html body.tv-ui .sources-page-v3 .source-view-tab i { width: 8px !important; height: 8px !important; }
+
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn,
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn.tv-focus {
+  width: 46px !important; height: 46px !important; min-width: 46px !important; min-height: 46px !important;
+  border-radius: 50% !important; background: #ffffff !important; color: #334155 !important;
+  border: 1px solid #e2e8f2 !important; box-shadow: 0 3px 10px rgba(20,35,70,.05) !important;
+  transform: none !important; padding: 0 !important;
+}
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .btn-primary#add,
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .btn-primary#add.tv-focus {
+  height: 46px !important; min-height: 46px !important; max-height: 46px !important; width: auto !important; min-width: 0 !important;
+  padding: 0 24px !important; border-radius: 999px !important;
+  background: linear-gradient(135deg, #4b8bff, #5b6bff) !important; color: #ffffff !important;
+  font-size: 17px !important; font-weight: 750 !important; border: 0 !important;
+  box-shadow: 0 8px 20px rgba(75, 139, 255, .24) !important; transform: none !important;
+}
+
+html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 40px 40px !important; gap: 14px !important; }
+html body.tv-ui .sources-page-v3 .store-item,
+html body.tv-ui .sources-page-v3 .store-item.tv-focus {
+  background: #ffffff !important; border: 1.5px solid #e8eef8 !important; border-radius: 22px !important;
+  padding: 18px 22px !important; min-height: 102px !important; margin: 0 !important;
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 20px !important;
+  box-shadow: 0 6px 20px rgba(24, 40, 84, .045) !important; transform: none !important; box-shadow: none !important;
+  overflow: hidden !important; box-sizing: border-box !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .store-icon {
+  width: 54px !important; height: 54px !important; min-width: 54px !important; max-width: 54px !important;
+  border-radius: 16px !important; font-size: 22px !important; font-weight: 800 !important; flex: none !important;
+  background: linear-gradient(135deg, #e8f1ff, #eef0ff) !important; color: #2f6bff !important;
+  display: grid !important; place-items: center !important; margin: 0 !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .store-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-name {
+  font-size: 20px !important; font-weight: 800 !important; color: #0f172a !important; line-height: 1.3 !important;
+  display: flex !important; align-items: center !important; gap: 10px !important;
+  white-space: nowrap !important; overflow: hidden !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .src-badge {
+  font-size: 12px !important; font-weight: 700 !important; line-height: 1.3 !important; padding: 2px 8px !important;
+  border-radius: 7px !important; background: #eef4ff !important; color: #2563eb !important; border: 1px solid #d8e6ff !important;
+  flex: none !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .store-desc {
+  font-size: 15px !important; font-weight: 400 !important; color: #5b6b84 !important; line-height: 1.42 !important; margin-top: 6px !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .store-ver {
+  font-size: 13px !important; font-weight: 500 !important; color: #7c8aa5 !important; line-height: 1.3 !important; margin-top: 4px !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .move-btns { flex: none !important; display: flex !important; flex-direction: row !important; gap: 8px !important; align-items: center !important; margin: 0 !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn,
+html body.tv-ui .sources-page-v3 .store-item .move-btns .icon-btn,
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] {
+  width: 40px !important; height: 40px !important; min-width: 40px !important; max-width: 40px !important;
+  min-height: 40px !important; max-height: 40px !important;
+  border-radius: 12px !important; background: #f1f5fb !important; color: #475569 !important;
+  border: 1px solid #e5ecf6 !important; box-shadow: none !important; transform: none !important; padding: 0 !important;
+  display: grid !important; place-items: center !important; flex: none !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .icon-btn svg { width: 18px !important; height: 18px !important; }
+
+/* ---------- Toast & player loading (never overlap) ---------- */
+html body.tv-ui #toast-root { top: 146px !important; bottom: auto !important; z-index: 2147482100 !important; pointer-events: none !important; }
+html body.tv-ui #toast-root .toast {
+  background: rgba(15, 23, 42, .92) !important; color: #ffffff !important;
+  font-size: 18px !important; font-weight: 650 !important; line-height: 1.4 !important;
+  padding: 12px 24px !important; border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, .14) !important; box-shadow: 0 10px 30px rgba(0, 0, 0, .28) !important;
+  max-width: 72vw !important;
+}
+html body.tv-ui #toast-root .toast::before { background: linear-gradient(135deg, #fb7299, #4d8bff) !important; }
+
+html body.tv-ui .p-loading.show, html body.tv-ui #wrap > .p-loading, html body.tv-ui .player-stage .p-loading.show {
+  top: 46% !important; left: 50% !important; transform: translate(-50%, -50%) !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  gap: 12px !important; width: auto !important; min-width: 250px !important; max-width: 70vw !important;
+  padding: 28px 38px !important; border-radius: 26px !important;
+  background: rgba(10, 15, 28, .82) !important; border: 1px solid rgba(255, 255, 255, .14) !important;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, .45) !important; box-sizing: border-box !important; text-align: center !important;
+}
+html body.tv-ui .p-loading .spinner { width: 50px !important; height: 50px !important; min-width: 50px !important; margin: 0 0 4px !important; position: relative !important; border-radius: 50% !important; }
+html body.tv-ui .p-loading #buffer-caption {
+  display: block !important; margin: 0 !important; padding: 0 !important;
+  font-size: 21px !important; font-weight: 700 !important; line-height: 1.35 !important; color: #ffffff !important;
+  text-shadow: none !important; white-space: normal !important;
+}
+html body.tv-ui .p-loading #buffer-speed, html body.tv-ui .p-loading .buffer-speed {
+  display: block !important; margin: 0 !important; padding: 0 !important;
+  font-size: 15px !important; font-weight: 500 !important; line-height: 1.35 !important; color: rgba(255, 255, 255, .78) !important;
+  text-shadow: none !important; white-space: normal !important;
+}
+html body.tv-ui .p-loading #buffer-speed:empty { display: none !important; }
+
+
+/* r22b plugin center & category polish */
+html body.tv-ui .plugin-center-page .ph-wrap { max-width: none !important; width: 100% !important; margin: 0 !important; padding: 8px 40px 40px !important; box-sizing: border-box !important; }
+html body.tv-ui .plugin-center-page .topbar .ph-topbar, html body.tv-ui .plugin-center-page .ph-topbar { margin-bottom: 0 !important; }
+html body.tv-ui .plugin-center-page .ph-topbar .ph-btn,
+html body.tv-ui .plugin-center-page .ph-topbar .ph-btn.tv-focus {
+  height: 44px !important; min-height: 44px !important; padding: 0 22px !important; font-size: 16px !important; font-weight: 700 !important;
+  border-radius: 999px !important; transform: none !important; box-shadow: none !important;
+}
+html body.tv-ui .plugin-center-page .ph-btn.ghost { background: #eef4ff !important; color: #2563eb !important; border: 1px solid #d8e6ff !important; }
+html body.tv-ui .plugin-center-page .ph-btn.soft { background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }
+html body.tv-ui .plugin-center-page .ph-topbar .icon-btn { width: 46px !important; height: 46px !important; background: #ffffff !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }
+html body.tv-ui .plugin-center-page #ph-hero { margin-top: 8px !important; }
+html body.tv-ui .plugin-center-page #ph-hero > div, html body.tv-ui .plugin-center-page .ph-hero-card {
+  max-width: none !important; width: 100% !important; border-radius: 24px !important; padding: 24px 28px !important; box-sizing: border-box !important;
+  background: linear-gradient(120deg, #eef4ff 0%, #f6f2ff 100%) !important; border: 1px solid #dde8ff !important; box-shadow: none !important;
+}
+html body.tv-ui .plugin-center-page .ph-tag { font-size: 12px !important; font-weight: 700 !important; padding: 4px 11px !important; border-radius: 999px !important; box-shadow: none !important; line-height: 1.2 !important; }
+html body.tv-ui .plugin-center-page .ph-sec-head { margin-top: 22px !important; }
+html body.tv-ui .plugin-center-page .ph-sec-title { font-size: 21px !important; font-weight: 800 !important; color: #0f172a !important; }
+html body.tv-ui .plugin-center-page .ph-sec-head .ph-btn { background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; height: 40px !important; font-size: 15px !important; border-radius: 999px !important; }
+html body.tv-ui .plugin-center-page .ph-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 20px !important; margin-top: 16px !important; }
+
+html body.tv-ui .category-filter-row { padding: 6px 0 !important; align-items: center !important; gap: 14px !important; }
+html body.tv-ui .category-filter-row > :first-child {
+  color: #334155 !important; font-size: 16px !important; font-weight: 700 !important; opacity: 1 !important; min-width: 54px !important;
+}
+html body.tv-ui #page .tabs.library-merged-tabs {
+  background: #e8eef8 !important; border: 0 !important; border-radius: 999px !important; padding: 5px !important; box-shadow: none !important;
+  margin: 4px 40px 12px !important; width: auto !important; display: inline-flex !important;
+}
+html body.tv-ui #page .tabs.library-merged-tabs .tab {
+  min-height: 40px !important; height: 40px !important; padding: 0 26px !important; font-size: 16px !important; font-weight: 700 !important;
+  border-radius: 999px !important; background: transparent !important; color: #475569 !important; border: 0 !important; box-shadow: none !important; transform: none !important;
+}
+html body.tv-ui #page .tabs.library-merged-tabs .tab.active { background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 3px 10px rgba(24,40,84,.08) !important; }
+
+html body.tv-ui #page .tabs.category-type-tabs {
+  background: #e8eef8 !important; border-radius: 999px !important; padding: 5px !important; margin: 6px 40px 12px !important;
+  border: 0 !important; box-shadow: none !important; gap: 6px !important;
+}
+html body.tv-ui #page .tabs.category-type-tabs .tab {
+  height: 46px !important; min-height: 46px !important; font-size: 17px !important; font-weight: 750 !important;
+  border-radius: 999px !important; color: #475569 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; transform: none !important;
+}
+html body.tv-ui #page .tabs.category-type-tabs .tab.active {
+  background: linear-gradient(135deg, #4b8bff, #5b6bff) !important; color: #ffffff !important; box-shadow: 0 4px 12px rgba(75,139,255,.22) !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] { color: #334155 !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] svg { width: 20px !important; height: 20px !important; opacity: 1 !important; }
+html body.tv-ui #page .set-group .set-item > .muted { color: #475569 !important; font-weight: 600 !important; }
+
+
+/* r23 TV compact 1920 fixed-viewport overhaul: tiny notice buttons, compact settings & video source, toast never overlaps loading */
+html { font-size: 16px !important; }
+html body.tv-ui #tv-focus-ring#tv-focus-ring,
+html body.tv-ui.light #tv-focus-ring#tv-focus-ring {
+  border: 2px solid #ff4d88 !important;
+  box-shadow: 0 0 0 2px rgba(255, 77, 136, .14), 0 4px 14px rgba(255, 77, 136, .14) !important;
+}
+
+/* Notice & remote dialog: compact header/footer, full readable content */
+html body.tv-ui .remote-dialog.remote-dialog {
+  width: min(64vw, 1060px) !important;
+  max-width: 86vw !important;
+  height: auto !important;
+  max-height: 82vh !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 22px !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+html body.tv-ui .remote-dialog .remote-header {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 14px 24px 12px !important;
+  border-bottom: 1px solid #eef2f9 !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-header img {
+  width: 34px !important; height: 34px !important; min-width: 34px !important; max-width: 34px !important;
+  border-radius: 10px !important; flex: none !important;
+  box-shadow: 0 3px 10px rgba(77, 107, 254, .18) !important;
+}
+html body.tv-ui .remote-dialog .remote-kicker {
+  font-size: 11px !important; font-weight: 700 !important; line-height: 1.25 !important; letter-spacing: .06em !important;
+}
+html body.tv-ui .remote-dialog .remote-header h2 {
+  font-size: 20px !important; font-weight: 800 !important; line-height: 1.25 !important; margin: 2px 0 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-close,
+html body.tv-ui .remote-dialog .remote-close.tv-focus {
+  width: 28px !important; height: 28px !important; min-width: 28px !important; max-width: 28px !important;
+  min-height: 28px !important; max-height: 28px !important; padding: 0 !important;
+  border-radius: 50% !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  transform: none !important;
+}
+html body.tv-ui .remote-dialog .remote-close svg { width: 15px !important; height: 15px !important; }
+
+html body.tv-ui .remote-dialog .remote-content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 14px 24px 12px !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+html body.tv-ui .remote-dialog .remote-notice-text {
+  display: block !important;
+  font-size: 16px !important;
+  line-height: 1.6 !important;
+  font-weight: 500 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  max-height: none !important;
+  color: #1e293b !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+html body.tv-ui .remote-dialog .remote-content a { font-size: inherit !important; }
+html body.tv-ui .remote-dialog .notice-mute-tip {
+  display: block !important;
+  margin: 12px 0 0 !important;
+  padding: 7px 11px !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+  border-radius: 9px !important;
+  background: #f5f8fd !important;
+  border: 1px solid #e6eefb !important;
+  color: #526078 !important;
+}
+html body.tv-ui .remote-dialog .remote-actions.remote-actions {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 12px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  padding: 10px 24px 16px !important;
+  margin: 0 !important;
+  border-top: 1px solid #f1f5fb !important;
+  min-height: 0 !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .btn,
+html body.tv-ui .remote-dialog .remote-actions .btn.tv-focus,
+html body.tv-ui .remote-actions .btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+  padding: 0 14px !important;
+  margin: 0 !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  border-radius: 999px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transform: none !important;
+  white-space: nowrap !important;
+  box-sizing: border-box !important;
+}
+html body.tv-ui .remote-dialog .remote-actions .btn svg,
+html body.tv-ui .remote-dialog .remote-actions .btn svg,
+html body.tv-ui .remote-dialog .remote-actions .btn .icon { width: 13px !important; height: 13px !important; margin-right: 4px !important; }
+html body.tv-ui .remote-dialog .remote-actions .notice-mute-btn { font-size: 12.5px !important; padding: 0 14px !important; height: 28px !important; min-height: 28px !important; max-height: 28px !important; }
+
+/* Settings page: compact, refined, full-text labels & subs */
+html body.tv-ui #page > .topbar { padding: 2px 32px 6px !important; margin: 0 !important; min-height: 0 !important; height: auto !important; }
+html body.tv-ui #page .topbar-title { font-size: 23px !important; font-weight: 800 !important; line-height: 1.25 !important; }
+html body.tv-ui #page #groups { padding: 2px 32px 24px !important; gap: 16px 18px !important; align-items: start !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+html body.tv-ui #page .set-group, html body.tv-ui #page .set-group[data-design] {
+  border-radius: 16px !important; border: 1px solid #e6edf8 !important; box-shadow: 0 4px 14px rgba(24, 40, 84, .04) !important;
+  padding: 0 0 4px !important; margin: 0 !important; overflow: hidden !important; min-width: 0 !important;
+}
+html body.tv-ui #page .set-group .set-group-title,
+html body.tv-ui #page .set-group.pan-settings-group .set-group-title {
+  display: block !important; padding: 10px 18px 7px !important; margin: 0 !important;
+  font-size: 13.5px !important; font-weight: 800 !important; line-height: 1.3 !important; color: #3b6ef6 !important;
+  border-bottom: 1px solid #f1f5fb !important; letter-spacing: .02em !important;
+}
+html body.tv-ui #page .set-group .set-item,
+html body.tv-ui #page .set-group .set-item.clickable {
+  display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
+  align-items: center !important; justify-content: flex-start !important;
+  min-height: 50px !important; height: auto !important; padding: 8px 18px !important; margin: 0 !important;
+  gap: 12px !important; border-radius: 0 !important; border-bottom: 1px solid #f2f5fa !important;
+  box-sizing: border-box !important; transform: none !important;
+}
+html body.tv-ui #page .set-group .set-item:last-child { border-bottom: 0 !important; }
+html body.tv-ui #page .set-group .set-item .set-icon {
+  width: 34px !important; height: 34px !important; min-width: 34px !important; max-width: 34px !important;
+  border-radius: 10px !important; flex: none !important; display: flex !important; align-items: center !important; justify-content: center !important;
+}
+html body.tv-ui #page .set-group .set-item .set-icon svg { width: 19px !important; height: 19px !important; }
+html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
+html body.tv-ui #page .set-group .set-item .set-label {
+  font-size: 15.5px !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; color: #0f172a !important;
+}
+html body.tv-ui #page .set-group .set-item .set-sub {
+  font-size: 12px !important; font-weight: 400 !important; line-height: 1.35 !important; margin: 3px 0 0 !important; padding: 0 !important;
+  white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; color: #5b6b84 !important;
+}
+html body.tv-ui #page .set-group .set-item .set-value {
+  flex: none !important; font-size: 12px !important; font-weight: 700 !important; line-height: 1 !important;
+  color: #2563eb !important; background: #eff6ff !important; border: 1px solid #dbeafe !important;
+  padding: 5px 10px !important; border-radius: 999px !important; max-width: 28% !important; margin-left: 4px !important;
+}
+html body.tv-ui #page .set-group .set-item > .muted, html body.tv-ui #page .set-group .set-item .set-val {
+  font-size: 12px !important; max-width: 30% !important; margin-left: auto !important;
+}
+html body.tv-ui #page .set-group .set-item > .chevron, html body.tv-ui #page .set-group .set-item .set-arrow {
+  width: 15px !important; height: 15px !important; flex: none !important; color: #94a3b8 !important; margin-left: 0 !important;
+}
+html body.tv-ui .switch, html body.tv-ui #page .set-group .switch {
+  width: 42px !important; min-width: 42px !important; max-width: 42px !important;
+  height: 24px !important; min-height: 24px !important; max-height: 24px !important;
+  border-radius: 999px !important; flex: none !important;
+}
+html body.tv-ui .switch::after, html body.tv-ui #page .set-group .switch::after {
+  top: 3px !important; left: 3px !important; width: 18px !important; height: 18px !important; min-width: 18px !important; max-width: 18px !important; min-height: 18px !important; max-height: 18px !important;
+}
+html body.tv-ui .switch.on::after, html body.tv-ui #page .set-group .switch.on::after { left: 21px !important; }
+
+html body.tv-ui #page .pan-quick-grid {
+  display: flex !important; flex-wrap: wrap !important; gap: 8px !important; padding: 10px 18px 10px !important; margin: 0 !important;
+}
+html body.tv-ui #page .pan-quick-chip, html body.tv-ui #page .set-group .pan-quick-chip {
+  flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
+  height: 28px !important; min-height: 28px !important; max-height: 28px !important;
+  padding: 0 14px !important; margin: 0 !important;
+  font-size: 12.5px !important; font-weight: 700 !important; line-height: 1 !important;
+  border-radius: 999px !important; border: 1px solid #dbe7ff !important;
+  background: #f2f6ff !important; color: #2f5bd7 !important;
+  box-shadow: none !important; outline: none !important; transform: none !important;
+}
+html body.tv-ui #page .pan-quick-chip.tv-focus { border-color: #4d8bff !important; transform: none !important; box-shadow: none !important; }
+
+/* Video sources & similar TV cards compacted */
+html body.tv-ui .sources-page-v3 .source-view-tabs#sourceViewTabs { margin: 2px 32px 12px !important; padding: 4px !important; gap: 4px !important; }
+html body.tv-ui .sources-page-v3 .source-view-tab { min-height: 32px !important; height: 32px !important; max-height: 32px !important; padding: 0 16px !important; font-size: 13.5px !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn svg { width: 18px !important; height: 18px !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .btn-primary#add { height: 34px !important; min-height: 34px !important; max-height: 34px !important; padding: 0 14px !important; font-size: 13px !important; }
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .topbar-title { font-size: 23px !important; }
+html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 32px 24px !important; gap: 9px !important; }
+html body.tv-ui .sources-page-v3 .store-item { min-height: 68px !important; height: auto !important; padding: 10px 14px !important; border-radius: 14px !important; gap: 12px !important; border: 1px solid #e8eef8 !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-icon { width: 38px !important; height: 38px !important; min-width: 38px !important; max-width: 38px !important; border-radius: 11px !important; font-size: 16px !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-name { font-size: 15.5px !important; font-weight: 750 !important; }
+html body.tv-ui .sources-page-v3 .store-item .src-badge { font-size: 10.5px !important; padding: 2px 6px !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-desc { font-size: 12.5px !important; margin-top: 3px !important; line-height: 1.35 !important; }
+html body.tv-ui .sources-page-v3 .store-item .store-ver { font-size: 11px !important; margin-top: 2px !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn,
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small { width: 30px !important; height: 30px !important; min-width: 30px !important; min-height: 30px !important; max-width: 30px !important; max-height: 30px !important; border-radius: 9px !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn svg,
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] svg { width: 15px !important; height: 15px !important; }
+
+/* Toast vs player loading separation: toast anchored at 14vh, loading card centered at 53% */
+html body.tv-ui #toast-root {
+  top: 14vh !important; bottom: auto !important; left: 0 !important; right: 0 !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: flex-start !important;
+  gap: 8px !important; z-index: 2147482100 !important; pointer-events: none !important;
+}
+html body.tv-ui #toast-root .toast {
+  font-size: 13.5px !important; line-height: 1.35 !important; padding: 7px 15px !important; margin: 0 !important;
+  max-width: 76vw !important; gap: 8px !important; border-radius: 999px !important;
+}
+html body.tv-ui #toast-root .toast::before { width: 6px !important; height: 6px !important; }
+html body.tv-ui .p-loading.show,
+html body.tv-ui body.platform-android .p-loading.show,
+body.tv-ui.platform-android .p-loading.show,
+body.tv-ui.platform-android #wrap .p-loading.show,
+body.tv-ui.platform-android .player-stage .p-loading.show {
+  top: 53% !important; left: 50% !important; transform: translate(-50%, -50%) !important;
+  min-width: 220px !important; width: auto !important; max-width: 70vw !important;
+  padding: 18px 26px !important; gap: 8px !important; border-radius: 18px !important;
+  background: rgba(13, 18, 30, 0.86) !important; border: 1px solid rgba(255, 255, 255, .14) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, .38) !important;
+}
+html body.tv-ui .p-loading.show .spinner,
+body.tv-ui.platform-android .p-loading.show .spinner {
+  width: 32px !important; height: 32px !important; min-width: 32px !important; max-width: 32px !important; min-height: 32px !important; max-height: 32px !important;
+  border-width: 3px !important; margin: 0 auto 2px !important;
+}
+html body.tv-ui .p-loading.show #buffer-caption,
+body.tv-ui.platform-android .p-loading.show #buffer-caption { font-size: 14px !important; line-height: 1.3 !important; margin: 0 !important; white-space: nowrap !important; }
+html body.tv-ui .p-loading.show #buffer-speed,
+body.tv-ui.platform-android .p-loading.show #buffer-speed { font-size: 11.5px !important; line-height: 1.25 !important; margin: 0 !important; white-space: nowrap !important; }
+html body.tv-ui .p-loading.show .ld-shimmer { display: none !important; }
+
+
+/* r23b sources tab specificity and action spacing polish */
+html body.tv-ui .sources-page-v3 .source-view-tab,
+html body.tv-ui .sources-page-v3 .source-view-tab.active,
+html body.tv-ui .sources-page-v3 #sourceViewTabs .source-view-tab {
+  min-height: 32px !important; height: 32px !important; max-height: 32px !important;
+  padding: 0 16px !important; font-size: 13.5px !important; line-height: 1 !important; border-width: 1px !important;
+}
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .topbar-title { font-size: 22px !important; }
+html body.tv-ui .sources-page-v3 .store-item { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 12px !important; }
+html body.tv-ui .sources-page-v3 .store-item .move-btns,
+html body.tv-ui .sources-page-v3 .store-item .move-btns .icon-btn {
+  width: 28px !important; min-width: 28px !important; max-width: 28px !important;
+  height: 28px !important; min-height: 28px !important; max-height: 28px !important; flex: none !important;
+}
+html body.tv-ui .sources-page-v3 .store-item .move-btns { width: auto !important; gap: 6px !important; }
+html body.tv-ui .sources-page-v3 .store-item > .switch {
+  margin-left: 2px !important; margin-right: 0 !important; flex: 0 0 42px !important;
+}
+html body.tv-ui .sources-page-v3 .store-item > .icon-btn.small[data-a="more"],
+html body.tv-ui .sources-page-v3 .store-item > button.icon-btn {
+  position: relative !important; right: auto !important; left: auto !important; margin: 0 !important; opacity: 1 !important; flex: 0 0 30px !important;
+}
+html body.tv-ui .sources-page-v3 .store-item > .icon-btn.small[data-a="more"] svg { opacity: 1 !important; color: #334155 !important; stroke-width: 2.5 !important; }
+
+
+
+/* r24 TV settings independent masonry columns, home edge alignment & fullscreen player control UI */
+html body.tv-ui #page #groups { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; column-gap: 16px !important; row-gap: 14px !important; align-items: start !important; padding: 2px 32px 24px !important; }
+html body.tv-ui #page #groups > .tv-set-col { display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important; gap: 14px !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; background: transparent !important; }
+html body.tv-ui #page #groups .tv-set-col > .set-group { margin: 0 !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important; flex: 0 0 auto !important; }
+
+/* Home: hero + rank + section headers + grids share exact left/right inset with top category tabs */
+html body.tv-ui .home-page .home-main-shell { max-width: none !important; width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; margin-top: 0 !important; padding-left: 26px !important; padding-right: 26px !important; box-sizing: border-box !important; }
+html body.tv-ui .home-page #home-feature-wrap,
+html body.tv-ui .home-page #home-pager,
+html body.tv-ui .home-page .home-feature-wrap { max-width: none !important; width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; box-sizing: border-box !important; }
+html body.tv-ui .home-page .catalog-section-head,
+html body.tv-ui .home-page #catalog-head,
+html body.tv-ui .home-page #catalog-filters,
+html body.tv-ui .home-page .home-section-wrap,
+html body.tv-ui .home-page .catalog-body-wrap { max-width: none !important; width: auto !important; margin-left: 0 !important; margin-right: 0 !important; box-sizing: border-box !important; }
+html body.tv-ui .home-page .catalog-nav,
+html body.tv-ui .home-page .v3-topbar .v3-top-row { box-sizing: border-box !important; }
+html body.tv-ui .home-page .catalog-nav #cats { padding-left: 0 !important; padding-right: 0 !important; }
+html body.tv-ui .home-page .card-grid,
+html body.tv-ui .home-page .catalog-card-grid { max-width: none !important; }
+
+/* Player: full-screen stage inside true viewport height; bottom progress/times/buttons visible and clean */
+html body.tv-ui.player-open, html body.tv-ui.fullscreen-player { background: #000 !important; }
+html body.tv-ui .player-page { height: 100% !important; min-height: 0 !important; background: #000 !important; }
+html body.tv-ui .player-page:not(.desktop) .player-stage,
+html body.tv-ui .player-page.fs .player-stage { width: 100% !important; height: 100% !important; min-height: 0 !important; flex: 1 1 auto !important; aspect-ratio: auto !important; padding-bottom: 0 !important; overflow: hidden !important; background: #000 !important; }
+html body.tv-ui .player-stage .p-bottom { position: absolute !important; left: 0 !important; right: 0 !important; bottom: 0 !important; z-index: 20 !important; display: flex !important; flex-direction: column !important; justify-content: flex-end !important; gap: 14px !important; padding: 54px 44px 24px !important; margin: 0 !important; box-sizing: border-box !important; background: linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.68) 42%, rgba(0,0,0,.94) 100%) !important; }
+html body.tv-ui .player-stage.ui-on .p-bottom { opacity: 1 !important; visibility: visible !important; pointer-events: auto !important; }
+html body.tv-ui .player-stage .p-progress { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 16px !important; height: auto !important; min-height: 28px !important; max-height: none !important; padding: 0 !important; margin: 0 !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+html body.tv-ui .player-stage .p-progress > .p-time { flex: none !important; min-width: 56px !important; text-align: center !important; font-size: 16px !important; font-weight: 650 !important; line-height: 1.2 !important; color: #ffffff !important; background: transparent !important; height: auto !important; }
+html body.tv-ui .player-stage .p-progress > #bar.p-bar { flex: 1 1 auto !important; width: auto !important; height: 28px !important; min-height: 28px !important; max-height: 28px !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; position: relative !important; display: flex !important; align-items: center !important; margin: 0 !important; }
+html body.tv-ui .player-stage .p-bar .track { width: 100% !important; height: 6px !important; border-radius: 999px !important; background: rgba(255,255,255,0.26) !important; position: relative !important; overflow: hidden !important; }
+html body.tv-ui .player-stage .p-bar .buffered { background: rgba(255,255,255,0.36) !important; height: 100% !important; }
+html body.tv-ui .player-stage .p-bar .played { height: 100% !important; background: linear-gradient(90deg, #4d8bff, #6b6bff) !important; box-shadow: none !important; }
+html body.tv-ui .player-stage .p-bar .handle { width: 16px !important; height: 16px !important; border-radius: 50% !important; background: #ffffff !important; border: 2px solid #4d8bff !important; box-shadow: 0 2px 8px rgba(0,0,0,.45) !important; z-index: 3 !important; }
+html body.tv-ui .player-stage .p-controls { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; flex-wrap: nowrap !important; gap: 12px !important; height: auto !important; margin: 0 !important; background: transparent !important; }
+html body.tv-ui .player-stage .p-controls .sp { flex: 1 1 auto !important; min-width: 12px !important; width: auto !important; background: transparent !important; }
+html body.tv-ui .player-stage .p-controls .icon-btn { width: 44px !important; height: 44px !important; min-width: 44px !important; max-width: 44px !important; min-height: 44px !important; border-radius: 50% !important; padding: 0 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; background: rgba(255,255,255,0.14) !important; border: 1px solid rgba(255,255,255,0.2) !important; color: #fff !important; }
+html body.tv-ui .player-stage .p-controls #c-play { width: 48px !important; height: 48px !important; min-width: 48px !important; max-width: 48px !important; min-height: 48px !important; }
+html body.tv-ui .player-stage .p-controls .p-text-btn { width: auto !important; height: 38px !important; min-height: 38px !important; padding: 0 18px !important; border-radius: 999px !important; font-size: 15px !important; font-weight: 700 !important; line-height: 1 !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; background: rgba(255,255,255,0.14) !important; color: #fff !important; }
+html body.tv-ui .player-stage .lock-btn { top: 50% !important; left: 22px !important; width: 42px !important; height: 42px !important; border-radius: 50% !important; background: rgba(0,0,0,.42) !important; align-items: center !important; justify-content: center !important; }
+html body.tv-ui .player-stage .p-loading { top: 48% !important; }
+
+
+/* r24b eliminate residual #page bottom system-bar padding & dark backing in TV player */
+html body.tv-ui.player-open #main,
+html body.tv-ui.player-open #page,
+html body.tv-ui #page.tv-page-player { padding-top: 0 !important; padding-bottom: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; background: #000 !important; box-sizing: border-box !important; }
+html body.tv-ui.player-open #page { height: 100% !important; top: 0 !important; bottom: 0 !important; }
+html body.tv-ui.player-open #wrap { background: transparent !important; }
+
+
+/* r27 TV light mode: include #app in specificity so ep buttons & chips override dark theme rules */
+html body.tv-ui.light #app .ep-btn:not(.active),
+html body.tv-ui.light #app .range-tabs > button:not(.active),
+html body.tv-ui.light .ymv3-panel .ep-btn:not(.active),
+html body.tv-ui.light .ep-btn:not(.active),
+html body.tv-ui.light .range-tabs > button:not(.active) {
+  background: #f1f5fc !important;
+  background-image: none !important;
+  color: #1e293b !important;
+  border: 1.5px solid #d8e2f0 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+  opacity: 1 !important;
+  text-shadow: none !important;
+}
+html body.tv-ui.light #app .ep-btn:not(.active) *,
+html body.tv-ui.light #app .range-tabs > button:not(.active) * {
+  color: inherit !important;
+  text-shadow: none !important;
+}
+html body.tv-ui.light #app .ep-btn.active,
+html body.tv-ui.light #app .range-tabs > button.active,
+html body.tv-ui.light .ep-btn.active,
+html body.tv-ui.light .range-tabs > button.active {
+  background: linear-gradient(160deg, #fb7299, #f06292) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 14px rgba(251, 114, 153, 0.3) !important;
+}
+html body.tv-ui.light #app .ep-btn.tv-focus:not(.active),
+html body.tv-ui.light #app .range-tabs > button.tv-focus:not(.active) {
+  background: #ffffff !important;
+  color: #b81443 !important;
+  border-color: #2f6bff !important;
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.3) !important;
+}
+html body.tv-ui.light #app .ep-btn.tv-focus:not(.active) * {
+  color: #b81443 !important;
+}
+
+/* r27-webview110-detail-btn-fix */
+/* Chromium 110 WebView lacks color-mix(); explicit solid colors ensure buttons never lose their background */
+html body.tv-ui .d-play-btn,
+html body.tv-ui.light .d-play-btn,
+html body.tv-ui.light #app .d-play-btn,
+body.tv-ui #app .detail-actions .d-play-btn,
+body.tv-ui .detail-actions-v4 .d-play-btn {
+  background: linear-gradient(135deg, #2f6bff 0%, #5b5bf7 100%) !important;
+  background-color: #2f6bff !important;
+  color: #ffffff !important;
+  border: none !important;
+  border-radius: 15px !important;
+}
+html body.tv-ui .d-play-btn.tv-focus,
+html body.tv-ui.light .d-play-btn.tv-focus,
+html body.tv-ui.light #app .d-play-btn.tv-focus,
+body.tv-ui #app .detail-actions .d-play-btn.tv-focus {
+  background: linear-gradient(135deg, #1d5cf5 0%, #6a3df0 100%) !important;
+  background-color: #1d5cf5 !important;
+  color: #ffffff !important;
+}
+html body.tv-ui .d-play-btn .d-play-ico,
+html body.tv-ui.light .d-play-btn .d-play-ico {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+html body.tv-ui .d-play-btn svg,
+html body.tv-ui .d-play-btn .d-play-ico svg {
+  color: #ffffff !important;
+  fill: #ffffff !important;
+}
+html body.tv-ui .d-play-btn .d-play-txt strong,
+html body.tv-ui.light .d-play-btn .d-play-txt strong,
+html body.tv-ui .d-play-btn.tv-focus .d-play-txt strong {
+  color: #ffffff !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+html body.tv-ui .d-play-btn .d-play-txt small,
+html body.tv-ui.light .d-play-btn .d-play-txt small,
+html body.tv-ui .d-play-btn.tv-focus .d-play-txt small {
+  color: rgba(255, 255, 255, 0.92) !important;
+  opacity: 1 !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0.92) !important;
+}
+html body.tv-ui.light #app .d-sub-btn,
+html body.tv-ui.light .detail-actions .d-sub-btn,
+body.tv-ui.light .detail-actions-v4 .d-sub-btn {
+  background: #f1f5fc !important;
+  background-image: none !important;
+  color: #1e293b !important;
+  border: 1.5px solid #d8e2f0 !important;
+}
+html body.tv-ui.light #app .d-sub-btn strong,
+html body.tv-ui.light #app .d-sub-btn span,
+html body.tv-ui.light #app .d-sub-btn svg {
+  color: #1e293b !important;
+}
+html body.tv-ui.light #app .d-sub-btn.is-fav {
+  background: #ffe4ef !important;
+  color: #c9184a !important;
+  border-color: #ff8fb0 !important;
+}
+html body.tv-ui.light #app .ep-btn:not(.active),
+html body.tv-ui.light #app .range-tabs > button:not(.active),
+html body.tv-ui.light #app .detail-eps-card .ep-btn:not(.active) {
+  background: #eef3fb !important;
+  background-color: #eef3fb !important;
+  background-image: none !important;
+  color: #1e293b !important;
+  border: 1.5px solid #d8e2f0 !important;
+}
+html body.tv-ui.light #app .ep-btn:not(.active) *,
+html body.tv-ui.light #app .range-tabs > button:not(.active) * {
+  color: #1e293b !important;
+}
+html body.tv-ui.light #app .ep-btn.active,
+html body.tv-ui.light #app .range-tabs > button.active,
+html body.tv-ui.light #app .detail-eps-card .ep-btn.active,
+html body.tv-ui.light #app .range-tabs > button[aria-selected="true"] {
+  background: #f06292 !important;
+  background-image: linear-gradient(135deg, #fb7299 0%, #f06292 100%) !important;
+  color: #ffffff !important;
+  border-color: #f06292 !important;
+}
+html body.tv-ui.light #app .ep-btn.active *,
+html body.tv-ui.light #app .range-tabs > button.active * {
+  color: #ffffff !important;
+}
+html body.tv-ui.light #app .range-tabs .rt:not(.active),
+html body.tv-ui.light #app .eps-mini-btn:not(.on),
+html body.tv-ui.light #app .detail-eps-card .ep-btn-v4:not(.active),
+html body.tv-ui.light #app .ep-btn.watched:not(.active) {
+  background: #eef3fb !important;
+  background-color: #eef3fb !important;
+  background-image: none !important;
+  color: #1e293b !important;
+  -webkit-text-fill-color: #1e293b !important;
+  border: 1.5px solid #d8e2f0 !important;
+  opacity: 1 !important;
+}
+html body.tv-ui.light #app .range-tabs .rt.active,
+html body.tv-ui.light #app .eps-mini-btn.on {
+  background: #fb7299 !important;
+  background-image: linear-gradient(135deg, #fb7299 0%, #f06292 100%) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #f06292 !important;
+}
+html body.tv-ui #app .range-tabs .rt:not(.active),
+html body.tv-ui #app .eps-mini-btn:not(.on) {
+  background: rgba(56, 66, 96, 0.85) !important;
+  color: #f3f6fc !important;
+  -webkit-text-fill-color: #f3f6fc !important;
+  border: 1.5px solid rgba(150, 170, 220, 0.35) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #app .range-tabs .rt.active,
+html body.tv-ui:not(.light):not(.tv-light) #app .eps-mini-btn.on {
+  background: #fb7299 !important;
+  background-image: linear-gradient(135deg, #fb7299 0%, #f06292 100%) !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  border-color: #f06292 !important;
+}
+
+/* r27-native-video-page-transparent */
+html.native-video body.tv-ui #page.page.tv-page-player,
+html body.tv-ui.native-video #page.page.tv-page-player,
+body.fullscreen-player.native-video #page.page.tv-page-player,
+body.native-video #page.page.tv-page-player {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* r27-dark-bg-topbar-contrast */
+html body.tv-ui:not(.light):not(.tv-light):not(.native-video),
+html body.tv-ui:not(.light):not(.tv-light):not(.native-video) #app {
+  background: linear-gradient(180deg, #0e1320 0%, #131a2b 100%) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-topbar-glass {
+  background: linear-gradient(165deg, rgba(28, 36, 56, 0.92), rgba(20, 27, 44, 0.88)) !important;
+  border-color: rgba(120, 145, 205, 0.24) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-brand-name,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-clock {
+  color: #e8eefb !important;
+  -webkit-text-fill-color: #e8eefb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item svg,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item span {
+  color: #e8eefb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active span,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active svg {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* r30 TV reader & palette focus polish (appended) */
+body.tv-ui .ymcp-card button.tv-focus { filter: brightness(1.08); }
+body.tv-ui .ymcp-card .btn-primary.tv-focus { background: #f5c518 !important; color: #1d1d1d !important; }
+body.tv-ui .ymcp-card .ymcp-hex.tv-focus { border-color: #f5c518 !important; outline: none !important; }
+body.tv-ui #novel-reader .nr-switch.tv-focus, body.tv-ui #cr-root .cr-switch.tv-focus { filter: brightness(1.18) drop-shadow(0 0 6px rgba(245,197,24,.55)); }
+body.tv-ui #novel-reader .nr-toc-item.tv-focus, body.tv-ui #cr-root .cr-toc-item.tv-focus { background: rgba(245,197,24,.22) !important; color: #ffe58a !important; }
+body.tv-ui .ymcp-mask { z-index: 2147481500 !important; }

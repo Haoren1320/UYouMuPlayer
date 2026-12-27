@@ -60,6 +60,7 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
     val accessToken: String get() = token
     @Volatile var cachedFile: ((String,String)->java.io.File?)? = null
     @Volatile var cachedOpen: ((String,String)->java.io.RandomAccessFile?)? = null
+    @Volatile var extraCachedOpen: ((String,String)->java.io.RandomAccessFile?)? = null
     fun cacheUrl(id:String,name:String):String = "$base/p/cache/$token/$id/$name"
 
     fun close() { server?.close(); ingress.shutdownNow(); imagePool.shutdownNow(); localPool.shutdownNow(); pool.shutdownNow(); playlists.clear() }
@@ -230,7 +231,7 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
             if(path.size!=6||path[3]!=token||method !in listOf("GET","HEAD")){emptyResponse("403 Forbidden");return}
             val name=path[5]
             val open=cachedOpen
-            val handle= (if(open!=null)open(path[4],name)else cachedFile?.invoke(path[4],name)?.let{runCatching{java.io.RandomAccessFile(it,"r")}.getOrNull()}) ?: run {emptyResponse("404 Not Found");return}
+            val handle= (if(open!=null)open(path[4],name)else cachedFile?.invoke(path[4],name)?.let{runCatching{java.io.RandomAccessFile(it,"r")}.getOrNull()}) ?: runCatching{extraCachedOpen?.invoke(path[4],name)}.getOrNull() ?: run {emptyResponse("404 Not Found");return}
             handle.use { r ->
             if(name=="partial.m3u8") {
                 val bytes=ByteArray(r.length().toInt());r.readFully(bytes);out.write("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n".toByteArray());if(method=="GET")out.write(bytes);out.flush();return
@@ -244,7 +245,7 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
                 if(a.isEmpty()){start=(size-(b.toLongOrNull()?:0)).coerceAtLeast(0)}else{start=a.toLongOrNull()?:size;if(b.isNotEmpty())end=minOf(end,b.toLongOrNull()?:-1)}
                 if(start<0||start>end||start>=size){out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$size\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray());out.flush();return};partial=true
             }
-            val len=(end-start+1).coerceAtLeast(0);val type=when(name.substringAfterLast('.')){"m3u8"->"application/vnd.apple.mpegurl";"ts"->"video/mp2t";"bin"->"application/octet-stream";"jpg"->"image/jpeg";"png"->"image/png";"webp"->"image/webp";"gif"->"image/gif";else->"video/mp4"}
+            val len=(end-start+1).coerceAtLeast(0);val type=when(name.substringAfterLast('.')){"m3u8"->"application/vnd.apple.mpegurl";"ts"->"video/mp2t";"bin"->"application/octet-stream";"aac"->"audio/aac";"mp3"->"audio/mpeg";"m4a"->"audio/mp4";"flac"->"audio/flac";"wav"->"audio/wav";"ogg","oga"->"audio/ogg";"opus"->"audio/ogg";"mp4"->"video/mp4";"json"->"application/json; charset=utf-8";"txt"->"text/plain; charset=utf-8";"jpg","jpeg"->"image/jpeg";"png"->"image/png";"webp"->"image/webp";"gif"->"image/gif";else->"video/mp4"}
             val cacheControl=if(name.endsWith(".m3u8")) "no-store" else "private, max-age=60"
             val h=StringBuilder(if(partial)"HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n").append("Content-Type: $type\r\nContent-Length: $len\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nCache-Control: $cacheControl\r\nConnection: close\r\n")
             if(partial)h.append("Content-Range: bytes $start-$end/$size\r\n");out.write(h.append("\r\n").toString().toByteArray())

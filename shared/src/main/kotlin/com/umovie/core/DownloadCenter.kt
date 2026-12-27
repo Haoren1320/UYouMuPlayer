@@ -140,6 +140,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
         }catch(e:Throwable){job.copied=committedBytes;job.phase=if(job.control.cancelled||e is InterruptedException)"cancelled" else "error";if(job.phase=="error")job.error=e.message?:"迁移失败"}
         finally{job.finished=true}
     }
+    var tvboxResolveHook: ((String, JSONObject, JSONObject) -> JSONObject?)? = null
     private val client = Http.client.newBuilder().readTimeout(60,java.util.concurrent.TimeUnit.SECONDS).callTimeout(0,java.util.concurrent.TimeUnit.SECONDS).build()
     init {
         val saved=store.readText("downloads.json")
@@ -375,7 +376,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
         val d=t.getJSONObject("drama");val c=JSONObject(t.getJSONObject("chapter").toString());val preferred=c.optJSONObject("cachePreferredLine");c.remove("cachePreferredLine");val source=t.getString("source")
         val task=JSONObject().put("source",source).put("dramaId",d.optString("id")).put("dramaTitle",d.optString("title",d.optString("name")))
             .put("chapter",c).put("index",c.optInt("currentEpisode",t.optInt("index",1))).put("downloadQuality",0)
-        val base=runtime.callResult(source,"resolveMedia",JSONArray().put(task)) as? JSONObject?:error("解析未返回媒体")
+        val base=(if(source.startsWith("tvbox:")&&tvboxResolveHook!=null) (runCatching{tvboxResolveHook!!.invoke(source,d,c)}.getOrNull() ?: runtime.callResult(source,"resolveMedia",JSONArray().put(task)) as? JSONObject) else runtime.callResult(source,"resolveMedia",JSONArray().put(task)) as? JSONObject)?:error("解析未返回媒体")
         val raw=base.optJSONArray("variants")?.let { a -> (0 until a.length()).mapNotNull { i -> when(val v=a.opt(i)){is JSONObject->v;is String->JSONObject().put("url",v);else->null} } } ?: emptyList()
         val candidates=raw.map { variant ->
             val m=JSONObject(base.toString());val previous=base.optString("url");val next=variant.optString("url",previous)
@@ -404,14 +405,23 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
     private fun runTask(id:String,t:JSONObject){
         try{
             check(id);val m=resolve(t);check(id)
-            val type=if(m.optBoolean("hls"))"hls" else "mp4"
-            update(id,JSONObject().put("type",type))
-            if(type=="hls")hls(id,m.getString("url")) else try{mp4(id,m.getString("url"))}catch(_:PlaylistDetected){update(id,JSONObject().put("type","hls"));hls(id,m.getString("url"))}
+            val mediaUrl = m.getString("url")
+            val isMpd = mediaUrl.contains("/stream.mpd") || mediaUrl.contains(".mpd?") || mediaUrl.substringBefore('?').endsWith(".mpd", true) || m.optString("mime").contains("dash", true)
+            if (isMpd) {
+                update(id, JSONObject().put("type", "hls"))
+                dashMpd(id, mediaUrl)
+            } else {
+                val type=if(m.optBoolean("hls"))"hls" else "mp4"
+                update(id,JSONObject().put("type",type))
+                if(type=="hls")hls(id,mediaUrl) else try{mp4(id,mediaUrl)}catch(_:PlaylistDetected){update(id,JSONObject().put("type","hls"));hls(id,mediaUrl)}catch(_:DashDetected){update(id,JSONObject().put("type","hls"));dashMpd(id,mediaUrl)}
+            }
             update(id,JSONObject().put("status","completed").put("progress",100).put("speed",0))
         }catch(e:Throwable){if(active(id))update(id,JSONObject().put("status","error").put("error",e.message?:"下载失败").put("speed",0))}
         finally{calls.remove(id);synchronized(this){running.remove(id);if(tasks[id]?.optString("status")=="deleted"){taskFolder(id).deleteRecursively();tasks.remove(id)};persist();pump()}}
     }
     private class PlaylistDetected:RuntimeException()
+    private class DashDetected:RuntimeException()
+
     private fun mp4(id:String,url:String){
         val dir=folder(id);val f=File(dir,"media.mp4");val validator=File(dir,"validator.txt")
         var offset=f.length();val prev=validator.takeIf{it.isFile}?.readText().orEmpty()
@@ -421,6 +431,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
         open(id,url,headers).use { r ->
             require(r.isSuccessful){"下载 HTTP ${r.code}"};val b=r.body?:error("响应为空")
             val mime=r.header("Content-Type").orEmpty();if(mime.contains("mpegurl",true)||r.peekBody(32).string().removePrefix("\uFEFF").trimStart().startsWith("#EXTM3U")){if(offset==0L)throw PlaylistDetected();error("媒体类型已变化，请删除任务后重试")}
+            if(mime.contains("dash+xml",true)||(offset==0L&&r.peekBody(256).string().trimStart().startsWith("<MPD"))){if(offset==0L)throw DashDetected()}
             require(!mime.contains("text/html",true)){"下载地址返回网页，请检查登录或线路"}
             val current=r.header("ETag")?.takeUnless{it.startsWith("W/")}?:r.header("Last-Modified").orEmpty()
             if(offset>0&&r.code==206){require(r.header("Content-Range").orEmpty().startsWith("bytes $offset-")&&current==prev){"续传文件已变化，请删除任务后重试"}}
@@ -434,40 +445,30 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
     }
     private fun stats(bytes:Long,total:Long,speed:Long)=JSONObject().put("bytes",bytes).put("total",total).put("speed",speed).put("progress",if(total>0) (bytes*100.0/total).coerceIn(0.0,100.0) else 0.0)
     private fun text(id:String,url:String):String=open(id,url).use{r->require(r.isSuccessful){"播放列表 HTTP ${r.code}"};val b=r.body?:error("播放列表为空");require(b.contentLength()<=4*1024*1024){"播放列表过大"};val bytes=b.byteStream().use{input->val out=java.io.ByteArrayOutputStream();val buf=ByteArray(8192);while(true){val n=input.read(buf);if(n<0)break;require(out.size()+n<=4*1024*1024){"播放列表过大"};out.write(buf,0,n)};out.toByteArray()};String(bytes,Charsets.UTF_8)}
-    private fun hls(id:String,initial:String){
-        var url=initial;var list=text(id,url).removePrefix("\uFEFF");var bandwidth=0L
-        var depth=0
-        while(list.contains("#EXT-X-STREAM-INF:")){
-            require(++depth<=5){"HLS 主列表嵌套过深"}
-            val variant=HlsCachePlan.variants(url,list).firstOrNull()?:error("没有可独立播放的 HLS 线路（分离音轨暂不支持）")
-            bandwidth=variant.bandwidth;url=variant.url;list=text(id,url)
-        }
-        val plan=HlsCachePlan.parse(url,list);val dir=folder(id);val fingerprint=File(dir,"playlist-id.txt")
-        fun upstream(u:String):String {val q=URI(u).rawQuery.orEmpty();val e=q.split('&').firstOrNull{it.startsWith("u=")}?.substringAfter('=');return e?.let{runCatching{String(java.util.Base64.getUrlDecoder().decode(it),Charsets.UTF_8)}.getOrNull()}?:u}
-        val identity=plan.parts.joinToString("\n"){"${upstream(it.url)}|${it.start}|${it.length}|${it.seconds}|${it.name}"}+"\n"+plan.lines.joinToString("\n")
-        val hash=MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString(""){"%02x".format(it)}
-        if(!fingerprint.exists()||fingerprint.readText()!=hash){dir.listFiles()?.filter{it.name.startsWith("part-")||it.name=="index.m3u8"||it.name=="partial.m3u8"}?.forEach{it.delete()}}
-        fingerprint.writeText(hash)
-        val duration=plan.parts.sumOf{it.seconds};val fixed=plan.parts.all{it.length!=null}
-        var bytes=plan.parts.sumOf{p->File(dir,p.name).takeIf{it.isFile}?.length()?:0L};var doneSeconds=0.0;var measured=0L;var lastTime=System.nanoTime();var lastBytes=bytes
-        fun report(index:Int,partial:Long=0L){
-            val total=when {fixed->plan.parts.sumOf{it.length?:0L};doneSeconds>0->(measured/doneSeconds*duration).toLong().coerceAtLeast(bytes+partial);bandwidth>0&&duration>0->(bandwidth/8.0*duration).toLong().coerceAtLeast(bytes+partial);else->0L}
-            val now=System.nanoTime();val speed=((bytes+partial-lastBytes)*1e9/(now-lastTime).coerceAtLeast(1)).toLong().coerceAtLeast(0)
-            update(id,stats(bytes+partial,total,speed).put("totalEstimated",!fixed&&total>0).put("progress",index*100.0/plan.parts.size));lastTime=now;lastBytes=bytes+partial
-        }
-        fun publishPartial(){
-            val sizes=plan.parts.associate { it.name to it.length }
-            val lines=HlsPartialPlaylist.prefix(plan.lines){name->val f=File(dir,name);f.isFile&&f.length()>0&&(sizes[name]==null||f.length()==sizes[name])}
-            if(lines==null)return
-            val target=File(dir,"partial.m3u8");val tmp=File(dir,"partial.m3u8.tmp");tmp.writeText(lines)
-            try{java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE)}catch(_:java.nio.file.AtomicMoveNotSupportedException){java.nio.file.Files.move(tmp.toPath(),target.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)}
+    private fun writeAtomicText(target:File,text:String){val tmp=File(target.parentFile,target.name+".tmp");tmp.writeText(text);target.delete();require(tmp.renameTo(target)){"缓存列表写入失败"}}
+    private class PlanProgress {
+        var bytes=0L; var doneParts=0; var totalParts=1
+    }
+
+    private fun downloadPlanParts(id:String,dir:File,plan:HlsCachePlan.Plan,bandwidth:Long,pg:PlanProgress,onTick:(()->Unit)?=null){
+        val duration=plan.parts.sumOf{it.seconds}
+        val existingBytes=plan.parts.sumOf{p->File(dir,p.name).takeIf{it.isFile&&it.length()>0&&(p.length==null||it.length()==p.length)}?.length()?:0L}
+        val fixedBytes=plan.parts.sumOf{p->if(p.length!=null)p.length else 0L}
+        pg.bytes+=existingBytes
+        val pgLastTime=longArrayOf(System.nanoTime());val pgLastBytes=longArrayOf(pg.bytes)
+        fun report(doneInPlan:Int,partial:Long=0L){
+            val curBytes=pg.bytes+partial
+            val totalEst=when {fixedBytes>0->fixedBytes;bandwidth>0&&duration>0->(bandwidth/8.0*duration).toLong();else->0L}
+            val now=System.nanoTime();val speed=((curBytes-pgLastBytes[0])*1e9/(now-pgLastTime[0]).coerceAtLeast(1)).toLong().coerceAtLeast(0)
+            val pct=((pg.doneParts+doneInPlan).toDouble()/pg.totalParts.coerceAtLeast(1)*100.0).coerceIn(0.0,100.0)
+            update(id,stats(curBytes,totalEst,speed).put("totalEstimated",fixedBytes==0L&&totalEst>0).put("progress",pct))
+            pgLastTime[0]=now;pgLastBytes[0]=curBytes
         }
         report(0)
-        publishPartial()
         plan.parts.forEachIndexed{index,p->
             check(id);val f=File(dir,p.name)
             if(!f.isFile||f.length()==0L||(p.length!=null&&f.length()!=p.length)){
-                if(f.isFile){bytes-=f.length();f.delete()}
+                if(f.isFile){f.delete()}
                 val tmp=File(dir,p.name+".tmp");val extra=if(p.start!=null&&p.length!=null)mapOf("Range" to "bytes=${p.start}-${p.start+p.length-1}")else emptyMap()
                 var attempt=0
                 while(true){try{
@@ -475,16 +476,166 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
                         require(r.isSuccessful){"分片 ${index+1} HTTP ${r.code}"};val body=r.body?:error("分片为空")
                         require(!r.header("Content-Type").orEmpty().contains("text/html",true)){"分片返回网页，请检查线路或登录"}
                         if(p.start!=null&&p.length!=null)require(r.code==206&&r.header("Content-Range").orEmpty().startsWith("bytes ${p.start}-${p.start+p.length-1}/")){"服务器未返回正确的分片范围"}
-                        var count=0L;tmp.outputStream().use{o->body.byteStream().use{input->val buf=ByteArray(65536);while(true){check(id);val n=input.read(buf);if(n<0)break;o.write(buf,0,n);count+=n;if(System.nanoTime()-lastTime>750_000_000)report(index,count)}};o.fd.sync()}
+                        var count=0L;tmp.outputStream().use{o->body.byteStream().use{input->val buf=ByteArray(65536);while(true){check(id);val n=input.read(buf);if(n<0)break;o.write(buf,0,n);count+=n;if(System.nanoTime()-pgLastTime[0]>750_000_000)report(index,count)}};o.fd.sync()}
                         require(count>0&&(body.contentLength()<0||count==body.contentLength())&&(p.length==null||count==p.length)){"分片未完整"}
                         require(tmp.renameTo(f)){"分片写入失败"}
                     };break
                 }catch(e:Exception){tmp.delete();check(id);if(++attempt>=3)throw e;Thread.sleep(300L*attempt)}}
-                bytes+=f.length()
+                pg.bytes+=f.length()
             }
-            if(p.seconds>0){doneSeconds+=p.seconds;measured+=f.length()};report(index+1);publishPartial()
+            report(index+1)
+            onTick?.invoke()
         }
-        val tmp=File(dir,"index.m3u8.tmp");tmp.writeText(plan.lines.joinToString("\n"));val output=File(dir,"index.m3u8");output.delete();require(tmp.renameTo(output)){"缓存列表写入失败"};update(id,stats(bytes,bytes,0).put("totalEstimated",false))
+        pg.doneParts+=plan.parts.size
+        update(id,stats(pg.bytes,pg.bytes,0).put("totalEstimated",false).put("progress",(pg.doneParts.toDouble()/pg.totalParts.coerceAtLeast(1)*100.0).coerceIn(0.0,100.0)))
+    }
+
+    private fun hls(id:String,initial:String){
+        var url=initial;var list=text(id,url).removePrefix("\uFEFF");var bandwidth=0L
+        val dir=folder(id);val fingerprint=File(dir,"playlist-id.txt")
+        var audioUrl:String?=null
+        var depth=0
+        while(list.contains("#EXT-X-STREAM-INF:")){
+            require(++depth<=5){"HLS 主列表嵌套过深"}
+            val selfContained=HlsCachePlan.variants(url,list)
+            if(selfContained.isNotEmpty()){
+                val variant=selfContained.first();bandwidth=variant.bandwidth;url=variant.url;list=text(id,url)
+            } else {
+                val v=HlsCachePlan.variants(url,list,includeSeparated=true).firstOrNull()?:error("没有可用的 HLS 视频线路")
+                audioUrl=HlsCachePlan.audioRenditionUrl(url,list)
+                bandwidth=v.bandwidth
+                url=v.url;list=text(id,url)
+                break
+            }
+        }
+        val externalAudioUrl=audioUrl
+        if(externalAudioUrl!=null){
+            var resolvedAUrl=externalAudioUrl
+            var aList=text(id,resolvedAUrl).removePrefix("\uFEFF")
+            if(aList.contains("#EXT-X-STREAM-INF:")){val av=HlsCachePlan.variants(resolvedAUrl,aList,true).firstOrNull();if(av!=null){resolvedAUrl=av.url;aList=text(id,resolvedAUrl)}}
+            var vUrl=url;var vList=list
+            if(vList.contains("#EXT-X-STREAM-INF:")){val vv=HlsCachePlan.variants(vUrl,vList,true).firstOrNull();if(vv!=null){vUrl=vv.url;vList=text(id,vUrl)}}
+            downloadSeparatedTracks(id,dir,vUrl,vList,bandwidth,resolvedAUrl,aList)
+            return
+        }
+        val plan=HlsCachePlan.parse(url,list)
+        val identity=plan.parts.joinToString("\n"){"${upstreamUrl(it.url)}|${it.start}|${it.length}|${it.seconds}|${it.name}"}+"\n"+plan.lines.joinToString("\n")
+        val hash=MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString(""){"%02x".format(it)}
+        if(!fingerprint.exists()||fingerprint.readText()!=hash){dir.listFiles()?.filter{it.name.startsWith("part-")||it.name=="index.m3u8"||it.name=="partial.m3u8"}?.forEach{it.delete()}}
+        fingerprint.writeText(hash)
+        val pg=PlanProgress();pg.totalParts=plan.parts.size
+        fun publishPartial(){
+            val sizes=plan.parts.associate { it.name to it.length }
+            val lines=HlsPartialPlaylist.prefix(plan.lines){name->val f=File(dir,name);f.isFile&&f.length()>0&&(sizes[name]==null||f.length()==sizes[name])}
+            if(lines==null)return
+            writeAtomicText(File(dir,"partial.m3u8"),lines)
+        }
+        publishPartial()
+        downloadPlanParts(id,dir,plan,bandwidth,pg){publishPartial()}
+        writeAtomicText(File(dir,"index.m3u8"),plan.lines.joinToString("\n"))
+        update(id,stats(pg.bytes,pg.bytes,0).put("totalEstimated",false).put("progress",100.0))
+    }
+    private fun upstreamUrl(u:String):String {val q=URI(u).rawQuery.orEmpty();val e=q.split('&').firstOrNull{it.startsWith("u=")}?.substringAfter('=');return e?.let{runCatching{String(java.util.Base64.getUrlDecoder().decode(it),Charsets.UTF_8)}.getOrNull()}?:u}
+
+    private fun downloadSeparatedTracks(id:String,dir:File,vUrl:String,vList:String,vBw:Long,aUrl:String,aList:String){
+        val vPlan=HlsCachePlan.parse(vUrl,vList,0)
+        val aPlan=HlsCachePlan.parse(aUrl,aList,vPlan.parts.size)
+        val fp=File(dir,"playlist-id.txt")
+        val hash=MessageDigest.getInstance("SHA-256").digest((upstreamUrl(vUrl)+"\n"+upstreamUrl(aUrl)+"\n"+vPlan.parts.size+"\n"+aPlan.parts.size).toByteArray()).joinToString(""){"%02x".format(it)}
+        if(!fp.exists()||fp.readText()!=hash){dir.listFiles()?.filter{it.name.startsWith("part-")||it.name=="index.m3u8"||it.name=="partial.m3u8"||it.name=="v.m3u8"||it.name=="a.m3u8"}?.forEach{it.delete()}}
+        fp.writeText(hash)
+        val pg=PlanProgress();pg.totalParts=vPlan.parts.size+aPlan.parts.size
+        fun publishVideoPartial(){
+            val sizes=vPlan.parts.associate{it.name to it.length}
+            val lines=HlsPartialPlaylist.prefix(vPlan.lines){name->val f=File(dir,name);f.isFile&&f.length()>0&&(sizes[name]==null||f.length()==sizes[name])}
+            if(lines!=null)writeAtomicText(File(dir,"partial.m3u8"),lines)
+        }
+        publishVideoPartial()
+        downloadPlanParts(id,dir,vPlan,vBw,pg){publishVideoPartial()}
+        writeAtomicText(File(dir,"v.m3u8"),vPlan.lines.joinToString("\n"))
+        downloadPlanParts(id,dir,aPlan,64000L,pg,null)
+        writeAtomicText(File(dir,"a.m3u8"),aPlan.lines.joinToString("\n"))
+        val master=listOf(
+            "#EXTM3U",
+            "#EXT-X-VERSION:6",
+            "#EXT-X-INDEPENDENT-SEGMENTS",
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"um-audio\",NAME=\"audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a.m3u8\"",
+            "#EXT-X-STREAM-INF:BANDWIDTH=${(vBw+64000L).coerceAtLeast(128000L)},AUDIO=\"um-audio\"",
+            "v.m3u8"
+        ).joinToString("\n")
+        writeAtomicText(File(dir,"index.m3u8"),master)
+        update(id,stats(pg.bytes,pg.bytes,0).put("totalEstimated",false).put("progress",100.0))
+    }
+
+    /** Downloads DASH MPD (video + audio SegmentTemplate / SegmentTimeline) into a local HLS rendition set. */
+    private fun dashMpd(id:String,mpdUrl:String){
+        val xmlText=text(id,mpdUrl)
+        require(xmlText.contains("<MPD")){"下载地址不是有效的 DASH 清单"}
+        val factory=javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        runCatching{factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true)};factory.isNamespaceAware=false
+        val doc=java.io.ByteArrayInputStream(xmlText.toByteArray(Charsets.UTF_8)).let{ins->factory.newDocumentBuilder().parse(ins)}
+        val root=doc.documentElement
+        fun direct(el:org.w3c.dom.Element,tag:String):List<org.w3c.dom.Element>{val out=ArrayList<org.w3c.dom.Element>();val ns=el.childNodes;for(i in 0 until ns.length){val n=ns.item(i);if(n.nodeType==org.w3c.dom.Node.ELEMENT_NODE&&n.nodeName==tag)out.add(n as org.w3c.dom.Element)};return out}
+        fun attr(el:org.w3c.dom.Element,k:String):String=el.getAttribute(k).orEmpty()
+        fun isoSec(s:String):Double{if(s.isBlank())return 0.0;val m=Regex("PT(?:(\\d+(?:\\.\\d+)?)H)?(?:(\\d+(?:\\.\\d+)?)M)?(?:(\\d+(?:\\.\\d+)?)S)?").find(s)?:return 0.0;return (m.groupValues[1].toDoubleOrNull()?:0.0)*3600+(m.groupValues[2].toDoubleOrNull()?:0.0)*60+(m.groupValues[3].toDoubleOrNull()?:0.0)}
+        fun tagPattern(p:String,repId:String,num:Long,time:Long):String{
+            var r=p.replace("\$RepresentationID\$",repId).replace("\$Number\$",num.toString()).replace("\$Time\$",time.toString())
+            r=Regex("\\\$Number%0(\\d+)d\\\$").replace(r){mm->num.toString().padStart(mm.groupValues[1].toInt(),'0')}
+            r=Regex("\\\$Time%0(\\d+)d\\\$").replace(r){mm->time.toString().padStart(mm.groupValues[1].toInt(),'0')}
+            return r.replace("$$","$")
+        }
+        val mpdDur=isoSec(attr(root,"mediaPresentationDuration"))
+        val period=direct(root,"Period").firstOrNull()?:error("DASH 清单缺少 Period")
+        val baseMpd=mpdUrl.substringBeforeLast('/')+"/"
+        val adSets=direct(period,"AdaptationSet")
+        fun buildForKind(kind:String,offset:Int):HlsCachePlan.Plan?{
+            val aset=adSets.filter{ a->val ct=attr(a,"contentType");val mt=attr(a,"mimeType");if(kind=="video")ct=="video"||mt.startsWith("video/") else ct=="audio"||mt.startsWith("audio/") }.firstOrNull()?:return null
+            val reps=direct(aset,"Representation")
+            val rep=reps.maxByOrNull{attr(it,"bandwidth").toLongOrNull()?:0L}?:return null
+            val tpl=direct(rep,"SegmentTemplate").firstOrNull()?:direct(aset,"SegmentTemplate").firstOrNull()?:return null
+            val mediaTpl=attr(tpl,"media");val initTpl=attr(tpl,"initialization")
+            if(mediaTpl.isBlank())return null
+            val repId=attr(rep,"id").ifBlank{"0"}
+            val timescale=(attr(tpl,"timescale").toLongOrNull()?:1L).coerceAtLeast(1L)
+            val startNum=attr(tpl,"startNumber").toLongOrNull()?:1L
+            val vSegBase=direct(aset,"BaseURL").firstOrNull()?.textContent?.trim()?.takeIf{it.isNotBlank()}?.let{java.net.URI(baseMpd).resolve(it).toString()} ?: baseMpd
+            fun res(u:String):String=java.net.URI(vSegBase).resolve(u).toString()
+            val tl=direct(tpl,"SegmentTimeline")
+            val times=ArrayList<Pair<Long,Double>>()
+            if(tl.isNotEmpty()){
+                var t=0L
+                direct(tl[0],"S").forEach{ s->
+                    val d=attr(s,"d").toLongOrNull()?:0L;if(d<=0L)return@forEach
+                    val r=(attr(s,"r").toIntOrNull()?:0).coerceIn(0,100000)
+                    val explicitT=attr(s,"t").toLongOrNull();if(explicitT!=null)t=explicitT
+                    for(k in 0..r){times.add(Pair(t,(d.toDouble()/timescale)));t+=d}
+                }
+            } else {
+                val durTmpl=attr(tpl,"duration").toLongOrNull()?:0L
+                if(durTmpl>0){val durSec=durTmpl.toDouble()/timescale;val count=if(mpdDur>0)(mpdDur/durSec).toInt().coerceIn(1,50000) else return null;for(i in 0 until count){times.add(Pair(i*durTmpl,durSec))}}
+            }
+            if(times.isEmpty())return null
+            val sb=StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:").append(times.map{it.second}.maxOrNull()!!.toInt().coerceAtLeast(1)).append("\n")
+            if(initTpl.isNotBlank())sb.append("#EXT-X-MAP:URI=\"").append(res(tagPattern(initTpl,repId,startNum,0))).append("\"\n")
+            times.forEachIndexed{i,t->sb.append("#EXTINF:").append(String.format(java.util.Locale.US,"%.3f",t.second)).append(",\n").append(res(tagPattern(mediaTpl,repId,startNum+i,t.first))).append("\n")}
+            sb.append("#EXT-X-ENDLIST\n")
+            return HlsCachePlan.parse(vSegBase,sb.toString(),offset)
+        }
+        val vPlan=buildForKind("video",0)?:error("DASH 清单未包含可下载的视频分片")
+        val aPlan=buildForKind("audio",vPlan.parts.size)
+        val dir=folder(id)
+        val pg=PlanProgress();pg.totalParts=vPlan.parts.size+(aPlan?.parts?.size?:0)
+        downloadPlanParts(id,dir,vPlan,0L,pg,null)
+        writeAtomicText(File(dir,"v.m3u8"),vPlan.lines.joinToString("\n"))
+        if(aPlan!=null){
+            downloadPlanParts(id,dir,aPlan,0L,pg,null)
+            writeAtomicText(File(dir,"a.m3u8"),aPlan.lines.joinToString("\n"))
+            val lines=listOf("#EXTM3U","#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"um-audio\",NAME=\"audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"a.m3u8\"","#EXT-X-STREAM-INF:BANDWIDTH=2000000,AUDIO=\"um-audio\"","v.m3u8")
+            writeAtomicText(File(dir,"index.m3u8"),lines.joinToString("\n"))
+        } else {
+            writeAtomicText(File(dir,"index.m3u8"),vPlan.lines.joinToString("\n"))
+        }
+        update(id,stats(pg.bytes,pg.bytes,0).put("totalEstimated",false).put("progress",100.0))
     }
     @Synchronized fun close(){closed=true;migration?.control?.cancel();migrationExecutor.shutdownNow();posterExecutor.shutdownNow();calls.values.forEach{it.cancel()};executor.shutdownNow();persist()}
 }

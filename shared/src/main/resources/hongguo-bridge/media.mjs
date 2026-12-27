@@ -23,7 +23,13 @@ const defRank = (d) => { const i = DEF_ORDER.indexOf(String(d || '').toLowerCase
 export function pickStream(streams, want) {
   const list = (streams || []).filter((s) => s && s.url && !s.hls && !s.dash);
   if (!list.length) return (streams || [])[0] || null;
-  const w = String(want || '720p').toLowerCase();
+  const w = String(want || 'best').toLowerCase();
+  // 'best' / 'auto' / 'max': always choose the highest definition stream available.
+  if (w === 'best' || w === 'auto' || w === 'max') {
+    return list.slice().sort((a, b) => defRank(b.definition) - defRank(a.definition)
+      || (Number(b.height) || 0) - (Number(a.height) || 0)
+      || (Number(b.size) || 0) - (Number(a.size) || 0))[0];
+  }
   const exact = list.find((s) => String(s.definition).toLowerCase() === w);
   if (exact) return exact;
   const wr = defRank(w);
@@ -121,14 +127,15 @@ function runFfmpeg({
 
 /** 准备一集可播放的明文 MP4；返回 job（含 canonicalDef / file / state / progress） */
 export function prepare(episodeId, wantDef) {
-  const reqDef = String(wantDef || '720p').toLowerCase();
+  const reqDef = String(wantDef || 'best').toLowerCase();
   const probeKey = `${episodeId}|${reqDef}`;
   // 已存在完全匹配的缓存
   let job = jobs.get(probeKey);
   if (job) return job;
 
   // 已知缓存文件（按实际清晰度）直接命中
-  for (const d of [reqDef, ...DEF_ORDER]) {
+  const probeOrder = (reqDef === 'best' || reqDef === 'auto' || reqDef === 'max') ? DEF_ORDER.slice().reverse() : [reqDef, ...DEF_ORDER];
+  for (const d of probeOrder) {
     const p = finalPathFor(episodeId, d);
     try { if (fs.existsSync(p) && fs.statSync(p).size > 10e3) { job = { episodeId, requestedDef: reqDef, def: d, file: p, state: 'ready', progress: 1 }; jobs.set(probeKey, job); return job; } } catch {}
   }

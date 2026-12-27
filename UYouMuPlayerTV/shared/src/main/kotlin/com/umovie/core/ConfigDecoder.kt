@@ -2,6 +2,7 @@ package com.umovie.core
 
 import com.github.avbox.osc.util.AES
 import com.github.avbox.osc.util.AppLog
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec

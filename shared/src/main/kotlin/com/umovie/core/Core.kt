@@ -5,6 +5,24 @@ import org.json.JSONObject
 import java.io.File
 
 class Core(dataDir: File, val platformName: String) {
+    /** Retry transient module startup / bridge warm-up errors up to 3 times before surfacing failure to UI. */
+    private fun callModuleTransientRetry(source: String, tag: String, block: () -> Any?): Any? {
+        var attempt = 0
+        while (true) {
+            try {
+                val r = block()
+                if (r != null) return r
+                // null can be a valid empty result for some sources; only retry plugin modules on null.
+                val isPluginSrc = pluginCenter.isPluginManagedSource(source) || (store.settings().optString("activePluginId", "") == source) || pluginCenter.isPluginManagedSource(source)
+                if (!isPluginSrc || attempt >= 2) return r
+            } catch (e: Throwable) {
+                if (e is ModuleLoginRequired || attempt >= 2) throw e
+            }
+            attempt++
+            try { Thread.sleep(450L * attempt) } catch (_: InterruptedException) {}
+        }
+    }
+
     val store = Store(dataDir)
     val themes = ThemeStore(store)
     val liveSources = LiveSourceData(store)
@@ -16,8 +34,10 @@ class Core(dataDir: File, val platformName: String) {
     private val kernels = if(platformName=="windows") WindowsKernels(File(dataDir,"windows-kernels"),proxy) else null
     val danmaku = Danmaku(runtime, modules, store)
     val logvar = LogVarRuntime(store, platformName)
+    private val autoDanmaku = AutoDanmaku(logvar)
     val cloudBackup = CloudBackup(store, modules, liveSources)
     val downloads: DownloadCenter
+    private val mediaCache: MediaCacheManager
     private val lan: LanTransfer
     private val watch: LanTransfer
     private val migrationLanLock=Any()
@@ -36,6 +56,9 @@ class Core(dataDir: File, val platformName: String) {
         proxy.start()
         kernels?.let { k -> proxy.kernelReader = { id -> k.script(id) } }
         downloads = DownloadCenter(store,runtime,proxy)
+        mediaCache = MediaCacheManager(dataDir, runtime, tvboxEngine, proxy)
+        proxy.extraCachedOpen = { id, name -> mediaCache.openCached(id, name) }
+        downloads.tvboxResolveHook = { src, d, c -> resolveTvboxVideoForCache(src, d, c) }
         lan = LanTransfer(store,downloads,platformName,moduleStore=modules)
         watch = LanTransfer(store,downloads,platformName,39453,true,proxy)
         Thread({
@@ -49,9 +72,141 @@ class Core(dataDir: File, val platformName: String) {
     fun discoverAppleCast(candidates:JSONArray):JSONArray { require(platformName=="macos");return dlna.discoverApple(candidates) }
     fun stopLan(){lan.close();watch.close()}
     fun stopLanUi(){lan.detach(true);watch.close()}
-    fun hasBackgroundWork()=downloads.hasActive()||lan.cacheActive()
-    fun close(){runCatching{pluginCenter.close()};runCatching{bridgeManager.shutdownBridge()};logvar.close();lan.close();watch.close();dlna.close();downloads.close();proxy.close()}
+    fun hasBackgroundWork()=downloads.hasActive()||lan.cacheActive()||mediaCache.hasActive()
+    fun close(){runCatching{mediaCache.close()};runCatching{pluginCenter.close()};runCatching{bridgeManager.shutdownBridge()};logvar.close();lan.close();watch.close();dlna.close();downloads.close();proxy.close()}
 
+    private fun resolveTvboxVideoForCache(source: String, drama: JSONObject, chapter: JSONObject): JSONObject? {
+        val direct = chapter.optString("directUrl").ifBlank { chapter.optString("playUrl") }
+        if (direct.startsWith("http")) return JSONObject().put("url", direct).put("hls", direct.contains(".m3u8"))
+        val site = chapter.optJSONObject("tvboxSite") ?: return null
+        val lines = chapter.optJSONArray("playLines") ?: return null
+        if (lines.length() == 0) return null
+        val li = chapter.optInt("tvboxLine", 0).coerceIn(0, lines.length() - 1)
+        val line = lines.optJSONObject(li) ?: return null
+        val eps = line.optJSONArray("episodes") ?: return null
+        if (eps.length() == 0) return null
+        val ei = chapter.optInt("tvboxEp", chapter.optInt("currentEpisode", 1) - 1).coerceIn(0, eps.length() - 1)
+        val flag = line.optString("name", line.optString("flag", "播放"))
+        val epUrl = eps.optJSONObject(ei)?.optString("url").orEmpty()
+        if (epUrl.isBlank()) return null
+        val kind = site.optString("kind", "jar")
+        val args = JSONArray().put(flag).put(epUrl).put(JSONArray())
+        val api = site.optString("api")
+        var extRaw: Any? = site.opt("extRaw")
+        if (extRaw == null || extRaw == JSONObject.NULL) extRaw = site.opt("ext")
+        var ext = if (extRaw == null || extRaw == JSONObject.NULL) "" else extRaw.toString()
+        val cachedText = site.optString("extText", "").trim()
+        if (cachedText.isNotEmpty() && (api.contains("xbpq", true) || cachedText.startsWith("{") || cachedText.startsWith("["))) ext = cachedText
+        val headers = HashMap<String, String>()
+        site.optJSONObject("header")?.let { h -> for (k in h.keys()) headers[k] = h.optString(k) }
+        fun absorbHeaders(jp: JSONObject?) {
+            jp ?: return
+            listOf("header", "headers").forEach { hk -> jp.optJSONObject(hk)?.let { h -> for (k in h.keys()) headers[k] = h.optString(k) } }
+        }
+        fun urlFrom(jp: Any?): String {
+            if (jp is JSONObject) {
+                val raw = jp.opt("url") ?: jp.opt("playUrl")
+                if (raw is String && raw.startsWith("http")) return raw
+                if (raw is JSONArray) { for (i in 0 until raw.length()) { val s = raw.optString(i); if (s.startsWith("http")) return s } }
+            }
+            if (jp is String && jp.startsWith("http")) return jp
+            return ""
+        }
+        var url = ""
+        if (kind != "cms") {
+            val jar = site.optString("jarUrl").ifBlank { site.optString("rootSpider", "") }
+            val cp = JSONObject().put("api", api).put("siteKey", site.optString("key").ifBlank { api }).put("siteName", site.optString("name", ""))
+                .put("spider", site.optString("rootSpider", "")).put("jarUrl", jar).put("kind", kind).put("type", site.optInt("type", 3))
+                .put("ext", ext).apply { site.optJSONObject("header")?.let { put("header", it) } }
+                .put("action", "play").put("args", args).put("timeoutMs", 35000L)
+            val r = runCatching { callTvboxGuarded(cp) }.getOrNull()
+            url = urlFrom(r)
+            if (r is JSONObject) absorbHeaders(r)
+            if (url.isBlank() && kind == "js") {
+                val jp = JSONObject().put("jsFile", site.optString("jsFile")).put("coreFile", site.optString("coreFile"))
+                    .put("extFile", site.optString("extFile")).put("extText", site.optString("extText")).put("extUrl", site.optString("extUrl"))
+                    .put("siteKey", (site.optString("linkId") + ":" + site.optInt("idx") + ":" + site.optString("key").ifBlank { api }))
+                    .put("action", "play").put("args", args)
+                val r2 = runCatching { tvboxEngine.jsCall(jp) }.getOrNull()
+                url = urlFrom(r2)
+                if (r2 is JSONObject) absorbHeaders(r2)
+            }
+        }
+        if (url.isBlank() && epUrl.startsWith("http")) url = epUrl
+        if (url.isBlank()) return null
+        headers["Referer"] = headers["Referer"] ?: headers["referer"] ?: site.optString("baseUrl").ifBlank { site.optString("apiUrl") }
+        return JSONObject().put("url", url).put("headers", JSONObject(headers.toMap())).put("hls", url.contains(".m3u8"))
+    }
+
+    private val nativeSpiderLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private fun callTvboxGuarded(p: JSONObject): Any {
+        val api = p.optString("api")
+        val kind = p.optString("kind")
+        if (api.contains("Amns") || kind.equals("so", ignoreCase = true)) {
+            val key = p.optString("jarUrl", p.optString("spider")) + "|" + api + "|" + p.optString("action")
+            val lk = nativeSpiderLocks.computeIfAbsent(key) { Any() }
+            return synchronized(lk) { tvboxEngine.call(p) }
+        }
+        return tvboxEngine.call(p)
+    }
+
+    /** Strip BBCode-like "[a=cr: {...} / ]name[ / a]" residues commonly returned by native music spiders. */
+    private fun cleanMetaText(s: String): String {
+        if (!s.contains("[a") && !s.contains("[ / a]")) return s
+        var out = Regex("\\[a\\s*=\\s*[^\\]]*\\]\\s*([^\\[\\]]*?)\\s*\\[\\s*/\\s*a\\s*\\]").replace(s) { m -> m.groupValues[1] }
+        out = out.replace(Regex("\\[a\\s*=[^\\]]*\\]"), "").replace(Regex("\\[\\s*/\\s*a\\s*\\]"), "").replace(Regex("\\[/?\\s*a\\s*\\]"), "")
+        return out.replace(Regex("\\s{2,}"), " ").trim()
+    }
+
+    private fun cleanMediaMetaString(key: String, raw: String): String {
+        var s = cleanMetaText(raw)
+        if (s.contains("专辑：") && (key == "vod_director" || key == "director" || key == "author" || key == "artist")) {
+            val idx = s.indexOf("专辑：")
+            val head = s.substring(0, idx).replace(Regex("^(艺人|歌手|作者|演员)[:：]\\s*"), "").trim(' ', '/', '、', '·')
+            return head.ifBlank { s }
+        }
+        s = s.replace(Regex("^(艺人|歌手)[:：]\\s*"), "")
+        if (s.length > 220) s = s.take(220)
+        return s
+    }
+
+    private fun cleanTvboxResult(r: Any?): Any? {
+        when (r) {
+            is JSONObject -> {
+                for (k in r.keys()) {
+                    val v = r.opt(k)
+                    if (v is String) {
+                        if (k in listOf("vod_director", "vod_actor", "vod_author", "vod_album", "vod_content", "vod_des", "vod_name", "vod_remarks", "director", "actors", "author", "artist", "album", "desc", "description", "title", "name")) {
+                            val cleaned = cleanMediaMetaString(k, v)
+                            if (k == "vod_director" && cleaned != cleanMetaText(v) && v.contains("专辑")) {
+                                val idx = v.indexOf("专辑")
+                                // keep album name in vod_album when absent
+                                if (!r.has("vod_album")) {
+                                    val alb = cleanMetaText(v).substringAfter("专辑：", "").trim()
+                                    if (alb.isNotBlank()) r.put("vod_album", alb.take(120))
+                                }
+                            }
+                            r.put(k, cleaned)
+                        } else if (v.contains("[a=")) {
+                            r.put(k, cleanMetaText(v))
+                        }
+                    } else if (v is JSONObject || v is JSONArray) cleanTvboxResult(v)
+                }
+            }
+            is JSONArray -> for (i in 0 until r.length()) { val v = r.opt(i); if (v is JSONObject || v is JSONArray) cleanTvboxResult(v) }
+        }
+        return r
+    }
+
+    private fun stampBizType(item: JSONObject) {
+        val src = item.optString("source").trim()
+        if (src.isEmpty()) return
+        val bt = pluginCenter.bizTypeForModule(src)
+        if (bt.isEmpty()) return
+        if (item.optString("bizType").isBlank() && item.optString("contentType").isBlank()) item.put("bizType", bt)
+        if (bt == "小说" && !item.optBoolean("isNovel", false)) item.put("isNovel", true)
+        if (bt == "漫画" && !item.optBoolean("isComic", false)) item.put("isComic", true)
+    }
     fun dispatch(method: String, paramsJson: String): String {
         return try {
             val p = if (paramsJson.isBlank()) JSONObject() else JSONObject(paramsJson)
@@ -137,6 +292,12 @@ class Core(dataDir: File, val platformName: String) {
             "cast.status" -> return dlna.status()
             "cast.command" -> return dlna.command(p)
             "downloads.list" -> return downloads.list()
+            "mcache.list" -> return mediaCache.list()
+            "mcache.add" -> return mediaCache.add(p)
+            "mcache.action" -> return mediaCache.action(p)
+            "mcache.novelChapter" -> return mediaCache.novelChapter(p)
+            "mcache.comicPages" -> return mediaCache.comicPages(p)
+            "mcache.matchStatus" -> return mediaCache.matchStatus(p)
             "downloads.merge" -> return downloads.merge(p)
             "home.snapshot.get" -> return store.obj("home-snapshot.json")
             "home.snapshot.save" -> { val data=p.getJSONObject("snapshot");require(data.toString().toByteArray(Charsets.UTF_8).size<=2*1024*1024);store.saveObj("home-snapshot.json",data);return true }
@@ -222,10 +383,11 @@ class Core(dataDir: File, val platformName: String) {
             "pluginCenter.resume" -> { pluginCenter.resume(p.optString("key")); return true }
             "pluginCenter.cancel" -> { pluginCenter.cancel(p.optString("key")); return true }
             "pluginCenter.clearTask" -> { pluginCenter.clearTask(p.optString("key")); return true }
-            "pluginCenter.activate" -> { pluginCenter.activate(p.optString("moduleId")); return true }
+            "pluginCenter.activate" -> { val mid = p.optString("moduleId"); pluginCenter.activate(mid); return JSONObject().put("ok", true).put("moduleId", mid).put("needsBridge", pluginCenter.needsBridgeFor(mid)) }
             "pluginCenter.deactivate" -> return pluginCenter.deactivate()
             "pluginCenter.uninstall" -> return pluginCenter.uninstall(p.optString("key"), p.optString("moduleId"))
-            "pluginCenter.installLocal" -> { pluginCenter.installLocal(p.optString("base64"), p.optString("name")); return true }
+            "pluginCenter.installLocal" -> return pluginCenter.installLocal(p.optString("base64"), p.optString("name"))
+            "pluginCenter.moduleTypes" -> return pluginCenter.moduleTypes()
             "pluginCenter.bridgeState" -> return bridgeManager.stateJson()
             "pluginCenter.bridgeStart" -> { bridgeManager.startLocalAsync(); return bridgeManager.stateJson() }
             "pluginCenter.bridgeStop" -> return bridgeManager.stopLocal()
@@ -261,15 +423,17 @@ class Core(dataDir: File, val platformName: String) {
 
             "source.categories" -> {
                 val source = p.optString("source")
-                return runtime.callResult(source, "categories", JSONArray().put(p.optBoolean("force", false)))
+                return callModuleTransientRetry(source, "categories") {
+                    runtime.callResult(source, "categories", JSONArray().put(p.optBoolean("force", false)))
+                }
             }
             "source.catalog" -> {
                 val source = p.optString("source")
-                return runtime.callResult(
-                    source, "catalogPage",
-                    JSONArray().put(p.optInt("page", 1)).put(p.optString("category")).let { args -> val filters=p.optJSONObject("filters");if(filters!=null&&filters.length()>0)args.put(filters) else args },
-                    (p.optJSONArray("knownIds") ?: JSONArray()).let { ids -> (0 until minOf(ids.length(), 10000)).map { ids.optString(it) }.toSet() }
-                )
+                val catArgs = JSONArray().put(p.optInt("page", 1)).put(p.optString("category")).let { args -> val filters=p.optJSONObject("filters");if(filters!=null&&filters.length()>0)args.put(filters) else args }
+                val catIds = (p.optJSONArray("knownIds") ?: JSONArray()).let { ids -> (0 until minOf(ids.length(), 10000)).map { ids.optString(it) }.toSet() }
+                return callModuleTransientRetry(source, "catalog") {
+                    runtime.callResult(source, "catalogPage", catArgs, catIds)
+                }
             }
             "source.search" -> {
                 val source = p.optString("source")
@@ -279,7 +443,30 @@ class Core(dataDir: File, val platformName: String) {
             }
             "source.detail" -> {
                 val source = p.optString("source")
-                return runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")))
+                val r = runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")))
+                cleanTvboxResult(r)
+                return pluginCenter.decorateDetail(r, source)
+            }
+            "source.comicPages" -> {
+                val source = p.optString("source")
+                val chRef = p.optString("chapterUrl").ifBlank { p.optString("sourceId") }
+                try {
+                    return runtime.callResult(source, "comicPages", JSONArray().put(chRef))
+                } catch (e: Throwable) {
+                    val m = e.message ?: ""
+                    if (!m.contains("comicPages") && !m.contains("未导出")) throw e
+                }
+                return runtime.comicPagesFallback(source, chRef)
+            }
+            "source.novelContent" -> {
+                val source = p.optString("source")
+                val chObj = p.optJSONObject("chapter") ?: JSONObject().put("url", p.optString("chapterUrl")).put("chapterUrl", p.optString("chapterUrl")).put("sourceId", p.optString("sourceId")).put("cid", p.optString("cid")).put("title", p.optString("title"))
+                val args = JSONArray().put(chObj)
+                val first = runCatching { runtime.callResult(source, "readChapter", args) }.getOrNull()
+                if (first != null && first.toString().isNotBlank() && first.toString() != "null") return first
+                val second = runCatching { runtime.callResult(source, "chapterContent", args) }.getOrNull()
+                if (second != null && second.toString().isNotBlank() && second.toString() != "null") return second
+                return runCatching { runtime.callResult(source, "resolveMedia", JSONArray().put(JSONObject().put("source", source).put("chapter", chObj).put("dramaId", p.optString("dramaId")))) }.getOrNull()
             }
             "source.resolve" -> {
                 val source = p.optString("source")
@@ -289,7 +476,10 @@ class Core(dataDir: File, val platformName: String) {
                 task.put("source", source)
                 task.put("dramaTitle", p.optString("dramaTitle"))
                 task.put("index", p.optJSONObject("chapter")?.optInt("currentEpisode", p.optInt("index", 1)) ?: p.optInt("index", 1))
+                if (p.has("lineIndex")) task.put("lineIndex", p.optInt("lineIndex", -1))
                 task.put("downloadQuality", 0)
+                task.put("definition", p.optString("definition", ""))
+                task.put("quality", p.optString("quality", ""))
                 return runtime.callResult(source, "resolveMedia", JSONArray().put(task))
             }
             "source.cover" -> {
@@ -325,6 +515,7 @@ class Core(dataDir: File, val platformName: String) {
             "history.upsert" -> {
                 val item = p.optJSONObject("item") ?: JSONObject()
                 item.put("updatedAt", System.currentTimeMillis())
+                stampBizType(item)
                 store.upsert("history.json", item, "dramaId", true)
                 return true
             }
@@ -336,6 +527,7 @@ class Core(dataDir: File, val platformName: String) {
             "fav.add" -> {
                 val item = p.optJSONObject("item") ?: JSONObject()
                 item.put("addedAt", System.currentTimeMillis())
+                stampBizType(item)
                 store.upsert("favorites.json", item, "dramaId", true)
                 return true
             }
@@ -360,6 +552,9 @@ class Core(dataDir: File, val platformName: String) {
             "logvar.configure" -> return logvar.configure(p)
             "logvar.status" -> return logvar.status()
             "logvar.download" -> return logvar.download()
+            "logvar.importZip" -> return logvar.importZip(p)
+            "logvar.importChunk" -> return logvar.importChunk(p)
+            "logvar.importUrl" -> return logvar.importUrl(p.optString("url"))
             "logvar.cancel" -> return logvar.cancel()
             "logvar.start" -> return logvar.ensureStarted(p.optBoolean("force"))
             "logvar.stop" -> return logvar.stop()
@@ -378,6 +573,7 @@ class Core(dataDir: File, val platformName: String) {
             "cloudBackup.setAuto" -> return cloudBackup.setAuto(p.optBoolean("enabled", false))
             "cloudBackup.autoBackup" -> return cloudBackup.autoBackup()
             "danmaku.fetch" -> return danmaku.fetch(p)
+            "danmaku.autoMatch" -> return autoDanmaku.match(p)
 
             "proxy.speed" -> return proxy.speed(p.optString("meter"))
             "proxy.prepare" -> {
@@ -401,7 +597,7 @@ class Core(dataDir: File, val platformName: String) {
                 return res ?: JSONObject()
             }
 
-            "tvbox.call" -> return tvboxEngine.call(p)
+            "tvbox.call" -> return cleanTvboxResult(callTvboxGuarded(p))
             "tvbox.cookieStatus" -> return tvboxEngine.cookieStatus()
             "tvbox.spGet" -> return tvboxEngine.spGet(p)
             "tvbox.spPut" -> return tvboxEngine.spPut(p)

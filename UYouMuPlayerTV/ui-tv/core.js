@@ -26,7 +26,13 @@ var Bridge = {
       var timer = setTimeout(function () { delete Bridge.cbs[id]; reject(new Error("请求超时，请重试")); }, /^(app\.info|settings\.all)$/.test(method) ? 12000 : /^(device\.chooseDownloadFolder|kernels\.install)$/.test(method) ? 600000 : /^logvar\./.test(method) ? 150000 : 90000);
       Bridge.cbs[id] = function (res) {
         clearTimeout(timer);
-        if (res && res.ok) resolve(res.data);
+        if (res && res.ok) {
+          if (/^(modules\.(installIndex|reinstallIndex|installFiles|installUrl|uninstall|enable|reorder|replaceFiles|update)|device\.importModule)/.test(method)) {
+            window.HomeNeedsRefresh = true;
+            try { Events.fire("modulesChangedSoft", { method: method }); } catch (_) {}
+          }
+          resolve(res.data);
+        }
         else {
           var err = new Error((res && res.error) || "调用失败");
           if (res && res.loginRequired) {
@@ -79,38 +85,82 @@ var Settings = {
 };
 function preferredPlayerEngine(){return isDesktop()?"web":Settings.get("playerEngine","exo");}
 function preferredDecoderMode(){return Settings.get("decoderMode","auto");}
+function preferredRenderView(){return Settings.get("renderView","texture")==="surface"?"surface":"texture";}
+function preferredIjkCache(){return Settings.get("ijkCache",false)===true;}
 function softwareFrameRate(){var n=Number(Settings.get("softwareFrameRate",0));return [20,30,60,90,120,180,240].includes(n)?n:0;}
-var APPEARANCES=[
- {id:"studio",name:"映室 · Studio",desc:"暖色电影刊物 · 精致线性分区"},
- {id:"classic",name:"经典 · Classic",desc:"清爽蓝调 · 紧凑海报与轻量导航"},
- {id:"glass",name:"澄光 · Glass",desc:"冰蓝半透明 · 悬浮卡片与胶囊导航"},
- {id:"bloom",name:"万象 · Bloom",desc:"植物绿 · 宽松画廊与柔和分组"},
- {id:"mono",name:"墨格 · Mono",desc:"高对比 · 硬朗网格与方形按钮"},
- {id:"aurora",name:"极光 · Aurora",desc:"紫蓝渐变 · 宽幅横向海报"},
- {id:"paper",name:"书影 · Paper",desc:"纸张与墨色 · 编辑式横排图文"},
- {id:"noir",name:"午夜 · Noir",desc:"深红剧院 · 大海报与聚焦式导航"},
- {id:"retro",name:"像素 · Retro",desc:"青橙复古 · 窄卡片、硬边与刻度"},
- {id:"tide",name:"潮汐 · Tide",desc:"海盐青 · 留白式卡片与侧栏"},
- {id:"silk",name:"轻绒 · Silk",desc:"柔润分组 · 大标题与浮岛式导航"},
- {id:"orbit",name:"环屿 · Orbit",desc:"模块化卡片 · 圆角磁贴与图标停靠栏"},
- {id:"prism",name:"棱镜 · Prism",desc:"冷调几何 · 斜切按钮与线性导航"},
- {id:"canvas",name:"漫绘 · Canvas",desc:"明快双拼 · 手账卡片与阶梯导航"},
- {id:"zenith",name:"星幕 · Zenith",desc:"沉浸深空 · 横幅视图与轨道导航"}
-];
+var APPEARANCES=[]; /* 内置主题外观已全部移除，仅保留导入/导出与远程下发主题 */
+/* Downloaded theme packages installed by the host (themes.list / themes.css). */
+function themeCssVar(css,name){var m=String(css||"").match(new RegExp("(?:^|[;{\\s])"+name.replace(/[-]/g,"\\-")+"\\s*:\\s*([^;}{]+)"));var v=m?m[1].trim():"";return /^(#[0-9a-f]{3,8}|rgba?\([^)]*\)|hsla?\([^)]*\)|[a-z]+)$/i.test(v)&&v.length<=64?v:"";}
+var InstalledThemes={
+  items:[],loading:null,
+  find:function(id){for(var i=0;i<this.items.length;i++)if(this.items[i].id===id)return this.items[i];return null;},
+  refresh:function(){
+    var self=this;
+    if(typeof call!=="function")return Promise.resolve(this.items);
+    if(self.loading)return self.loading.then(function(){return self.refresh();});
+    self.loading=call("themes.list").catch(function(){return [];}).then(function(list){
+      var arr=Array.isArray(list)?list.filter(function(t){return t&&typeof t.id==="string"&&/^[A-Za-z0-9_-]{1,48}$/.test(t.id);}):[];
+      return Promise.all(arr.map(function(t){
+        return call("themes.css",{id:t.id}).then(function(css){if(typeof css==="string"&&css.trim())applyThemeCss(t.id,css);var item=Object.assign({},t,{palette:{bg:themeCssVar(css,"--bg"),surface:themeCssVar(css,"--surface"),primary:themeCssVar(css,"--primary")}});return item;}).catch(function(){return null;});
+      }));
+    }).then(function(list){
+      var next=(list||[]).filter(Boolean),keep={};
+      next.forEach(function(t){keep[t.id]=true;});
+      self.items.forEach(function(old){if(!keep[old.id]){var el=document.getElementById("theme-css-"+old.id);if(el)el.remove();}});
+      self.items=next;self.loading=null;return self.items;
+    },function(){self.loading=null;return self.items;});
+    return self.loading;
+  }
+};
+function applyThemeCss(id,css){
+  if(!/^[A-Za-z0-9_-]{1,48}$/.test(String(id)))return;
+  var el=document.getElementById("theme-css-"+id);
+  if(!el){el=document.createElement("style");el.id="theme-css-"+id;el.setAttribute("data-theme",id);document.head.appendChild(el);}
+  el.textContent=String(css||"");
+  try { if (window.ensurePlayerBgShield) window.ensurePlayerBgShield(); } catch (_) {}
+}
+function allAppearances(){
+  /* 主题库只展示已导入/已下载（含远程下发安装）的主题包，不再列出内置主题。 */
+  var out=[],seen={};
+  InstalledThemes.items.forEach(function(t){
+    if(!t||typeof t.id!=="string"||seen[t.id])return;seen[t.id]=true;
+    out.push({id:t.id,name:String(t.name||t.id),desc:String(t.desc||"外部导入主题"),downloaded:true,builtin:false,palette:t.palette||null});
+  });
+  return out;
+}
+function appearanceById(id){
+  var list=allAppearances();
+  for(var i=0;i<list.length;i++)if(list[i].id===id)return list[i];
+  return null;
+}
 function gridLayoutConfig(page){var raw=Settings.get("gridLayout:"+page,{})||{},out={};[["columns",0,16],["width",0,420],["height",0,600],["font",0,28],["lines",0,5]].forEach(function(x){var n=Math.round(Number(raw[x[0]])||0);out[x[0]]=Math.min(x[2],Math.max(x[1],n));});out.mode=raw.mode==="list"?"list":"grid";out.align=["left","center","right"].includes(raw.align)?raw.align:"auto";return out;}
 function applyGridLayout(root,page,config){if(!root||!["home","category","search"].includes(page))return;var c=config||gridLayoutConfig(page);root.dataset.gridCustom=(c.mode==="list"||[c.columns,c.width,c.height,c.font,c.lines].some(Boolean))?"yes":"no";root.dataset.gridGeometry=(c.mode!=="list"&&(c.columns||c.width||c.height))?"yes":"no";Object.keys(c).forEach(function(k){root.dataset["grid"+k[0].toUpperCase()+k.slice(1)]=String(c[k]);root.style.setProperty("--grid-"+k,c[k]+(["width","height","font"].includes(k)?"px":""));});if(root.__checkPagination)root.__checkPagination();}
 function applyGestureOpacity(){var v=Number(Settings.get("gestureHudOpacity",72));if(!Number.isFinite(v))v=72;document.documentElement.style.setProperty("--gesture-hud-opacity",String(Math.max(15,Math.min(100,v))/100));}
+function applyStatusInset(top) {
+  if (isDesktop()) return;
+  var px = Math.max(0, Number(top) || 0);
+  document.documentElement.style.setProperty("--safe-t", px + "px");
+  document.body.classList.add("immersive-status");
+}
 function applyTheme() {
   applyGestureOpacity();
-  var t = Settings.get("theme", "system");
+  try { if (!Settings.get("videoPlatformSkinVer", 0)) { Settings.set("theme", "light"); Settings.set("videoPlatformSkinVer", 1); } } catch (_) {}
+  var t = Settings.get("theme", "light");
   if (t === "system" && window.matchMedia) {
     t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   }
   document.body.classList.toggle("light", t === "light");
-  var design=Settings.get("appearance","studio");document.body.dataset.design=APPEARANCES.some(function(a){return a.id===design;})?design:"studio";
-  APPEARANCES.filter(function(a){return a.id!=="classic";}).map(function(a){return a.id;}).forEach(function(n){document.body.classList.toggle("appearance-"+n,Settings.get("appearance","studio")===n);});
+  var appearance=Settings.get("appearance","lumiglass"),list=allAppearances(),extHit=null;
+  for(var ei=0;ei<list.length;ei++)if(appearance!=="__default"&&list[ei].id===appearance){extHit=list[ei];break;}
+  var design=extHit?appearance:"lumiglass",keep={};
+  document.body.dataset.design=design;
+  try { if (window.ensurePlayerBgShield && (document.body.classList.contains("native-video") || document.body.classList.contains("fullscreen-player"))) window.ensurePlayerBgShield(); } catch (_) {}
+  if(extHit)keep["appearance-"+design]=true;
+  Array.prototype.slice.call(document.body.classList).forEach(function(c){if(c.indexOf("appearance-")===0&&!keep[c])document.body.classList.remove(c);});
+  Object.keys(keep).forEach(function(c){document.body.classList.add(c);});
   if (App.ready && window.saveHomeSnapshot)saveHomeSnapshot();
   if (App.ready && !isDesktop()) call("device.systemBars",{light:t==="light",background:getComputedStyle(document.body).getPropertyValue("--bg").trim()}).catch(function(){});
+  try { var bgVar = (getComputedStyle(document.body).getPropertyValue("--bg") || "").trim(); if (!bgVar || /transparent/i.test(bgVar)) bgVar = t === "light" ? "#f5f6fa" : "#0e1013"; localStorage.setItem("__ymBootBg", bgVar); } catch (_) {}
 }
 
 if(window.matchMedia){var systemThemeQuery=window.matchMedia("(prefers-color-scheme: light)");var onSystemThemeChange=function(){if(Settings.get("theme","system")==="system")applyTheme();};if(systemThemeQuery.addEventListener)systemThemeQuery.addEventListener("change",onSystemThemeChange);else if(systemThemeQuery.addListener)systemThemeQuery.addListener(onSystemThemeChange);}
@@ -145,6 +195,9 @@ function normalizeImage(url, ref) {
   if (!url) return "";
   if (typeof url === "object") url = url.url || url.address || "";
   url = String(url).trim();
+  var atIdx = url.indexOf("@Referer=");
+  if (atIdx < 0) atIdx = url.indexOf("@referer=");
+  if (atIdx > 0) url = url.slice(0, atIdx).replace(/[?&]$/, "");
   if (/^data:image\//i.test(url)) return url;
   if (url.indexOf("//") === 0) url = "https:" + url;
   try { var u = /^https?:\/\//i.test(url) ? new URL(url) : new URL(url, ref || undefined); return /^https?:$/.test(u.protocol) ? u.href : ""; } catch (_) { return ""; }
@@ -206,6 +259,7 @@ var ICONS = {
   "cloud": "M7 18h10a4.2 4.2 0 0 0 .8-8.3A6.2 6.2 0 0 0 5.8 8.7 4.7 4.7 0 0 0 7 18z",
   "copy": "M8 8h12v13H8zM16 8V3H3v13h5",
   "home": "M3 11 12 3l9 8M5 10v11h5v-7h4v7h5V10",
+  "puzzle": "M9 3h6v4a2 2 0 1 0 4 0h2v6h-4a2 2 0 1 0 0 4h4v4h-6v-2a2 2 0 1 0-4 0v2H3v-6h4a2 2 0 1 0 0-4H3V7h6V3z",
   "history": "M4 8a9 9 0 1 1-1 8M3 3v6h6m3-3v6l4 2",
   "heart": "M12 20 4 12C-1 5 8 1 12 7c4-6 13-2 8 5z",
   "heartO": "M12 20 4 12C-1 5 8 1 12 7c4-6 13-2 8 5z",
@@ -264,11 +318,16 @@ function icon(name, cls) {
 /* ---------- toast ---------- */
 function toast(msg, ms) {
   var root = document.getElementById("toast-root");
-  var t = el('<div class="toast">' + esc(msg) + "</div>");
+  if (!root) return;
+  if (root.__hideTimer) { clearTimeout(root.__hideTimer); root.__hideTimer = null; }
+  while (root.firstChild) root.removeChild(root.firstChild);
+  var text = String(msg == null ? "" : msg);
+  var t = el('<div class="toast" role="status">' + esc(text) + "</div>");
   root.appendChild(t);
-  setTimeout(function () {
+  root.__hideTimer = setTimeout(function () {
+    root.__hideTimer = null;
     t.classList.add("out");
-    setTimeout(function () { t.remove(); }, 300);
+    setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 300);
   }, ms || 2200);
 }
 
@@ -336,7 +395,7 @@ function sheet(opts) {
   var anchor=opts.unanchored?null:opts.menuAnchor||(desktopModal&&(opts.anchor||window.PlayerMenuAnchor));
   if(desktopModal&&!opts.unanchored&&!opts.menuAnchor&&!usable(anchor))anchor=document.querySelector(".player-stage #p-more");
   var side = opts.menuAnchor ? false : playerOpen ? playerFS&&!desktopModal : (opts.forceRight || (opts.right && wideScreen()));
-  var cls = "sheet" + (side ? " right" : "") + ((desktopModal||opts.menuAnchor) ? (anchor?" center player-anchor-v12":" center player-float-v11") : (!playerOpen && !side && opts.center && wideScreen() ? " center" : ""));
+  var cls = "sheet" + (side ? " right" : "") + ((desktopModal||opts.menuAnchor) ? (anchor?" center player-anchor-v12":" center player-float-v11") : (!playerOpen && !side && opts.center && wideScreen() ? " center" : "")) + (opts.wide ? " sheet-wide" : "");
   var box = el('<div class="' + cls + '">' +
     '<div class="sheet-grip" role="button" tabindex="0" aria-label="向下滑动关闭"><div class="sheet-handle"></div></div>' +
     (opts.title ? '<div class="sheet-title"><span>' + esc(opts.title) + '</span><span class="sp"></span><button class="icon-btn small" data-a="close">' + icon("close") + "</button></div>" : "") +
@@ -344,24 +403,8 @@ function sheet(opts) {
   var body = box.querySelector(".sheet-body");
   if (typeof opts.body === "string") body.innerHTML = opts.body;
   else if (opts.body) body.appendChild(opts.body);
-  var overlayLevel=(function(){
-    try {
-      if (!opts.remote && window.RemoteApp && RemoteApp.dialog && !RemoteApp.force) {
-        var rc = RemoteApp.dialog.querySelector(".remote-close:not([hidden])");
-        if (rc) rc.click();
-      }
-    } catch (_) {}
-    var base = opts.remote ? 20000 : 12000;
-    try {
-      document.querySelectorAll(".sheet,.sheet-mask,.remote-mask,.dialog-mask,.ymv3-mask,.pa2-mask").forEach(function(node){
-        var zi = Number(node.style.zIndex || 0);
-        try { var czi = parseInt(window.getComputedStyle(node).zIndex, 10); if (!isNaN(czi)) zi = Math.max(zi, czi); } catch (_2) {}
-        if (zi >= base) base = zi + 2;
-      });
-    } catch (_3) {}
-    return base;
-  })();
-  mask.style.setProperty("z-index", String(overlayLevel), "important"); box.style.setProperty("z-index", String(overlayLevel + 1), "important");
+  var __ovBase=(document.querySelector(".nr-root,.cr-root")||window.__ymForceHighOverlay)?24000:200;var overlayLevel=Array.from(root.querySelectorAll(".sheet,.sheet-mask")).reduce(function(level,node){return Math.max(level,(Number(node.style.zIndex)||__ovBase)+1);},opts.remote?Math.max(10002,__ovBase):(Number(document.querySelector(".nr-root,.cr-root")?24000:200)));
+  mask.style.zIndex=overlayLevel;box.style.zIndex=overlayLevel+1;
   root.appendChild(mask);
   root.appendChild(box);
   function placeAnchor(){
@@ -470,14 +513,21 @@ var Router = {
   },
   render: function (entry, forward, restore) {
     var previous = this.current;
-    var navPages = { home: 1, category:1, library:1, history: 1, favorites: 1, settings: 1, live: 1 };
+    var navPages = { home: 1, category:1, library:1, history: 1, favorites: 1, settings: 1, live: 1, pluginCenter: 1 };
     var tabSwitch = !isDesktop() && previous && previous!==entry && navPages[previous.page] && navPages[entry.page];
     var exit = !forward && previous && previous!==entry && previous.root && !isDesktop() && !tabSwitch ? captureRouteExit(previous.root) : null;
     clearBackPreview();
     if (previous && previous.root && previous!==entry) { previous.scroll = previous.root.__restoreScrollTarget||previous.root.scrollTop; if(previous.root.__suspend)previous.root.__suspend(); }
     this.current = entry;
-    // Each page owns a distinct DOM root. Late network responses cannot erase another page.
+    try {
+      if (previous !== entry) {
+        if (window.closeAllYmv3ForRoute) window.closeAllYmv3ForRoute();
+        if (typeof call === "function") call("device.routeChanged", { page: entry.page }).catch(function () {});
+      }
+    } catch (_) {}    // Each page owns a distinct DOM root. Late network responses cannot erase another page.
     if (entry.page !== "player" && window.Player && Player.active) Player.destroy();
+    // A source install/enable/uninstall marks home dirty even when it happens inside a sheet or subpage.
+    /* TVBox home keeps existing DOM/cards; Pages.home.__resume performs a soft refresh without destroying loaded lists. */
     var old = document.getElementById("page");
     var cached = !!(restore && entry.root && entry.root.__alive && entry.page !== "player");
     if (!cached && entry.root) entry.root.__alive = false;
@@ -500,9 +550,9 @@ var Router = {
     }
     root.style.width = ""; root.style.height = "";
     if (cached && entry.page!=="downloads") { root.scrollTop = entry.scroll || 0; requestAnimationFrame(function () { if (Router.current===entry) { root.scrollTop = entry.scroll || 0; if(root.__syncTop)root.__syncTop(); } }); }
-    document.body.classList.toggle("player-open", entry.page === "player");
+    document.body.classList.toggle("player-open", entry.page === "player"); document.getElementById("tabbar").style.display = (!isDesktop() && entry.page !== "player" && {home:1,category:1,library:1,settings:1,pluginCenter:1}[entry.page]) ? "flex" : "none";
     if(!isDesktop() && App.ready && (entry.page==="player"||(previous&&previous.page==="player")))call("device.playerInsets",{on:entry.page==="player"}).then(function(v){if(Router.current===entry)document.documentElement.style.setProperty("--player-status",(Number(v&&v.top)||0)+"px");}).catch(function(){});
-    document.body.classList.toggle("android-subpage", !isDesktop() && !navPages[entry.page]);
+    var _tabRoot = { home:1, category:1, library:1, settings:1, pluginCenter:1 }; document.body.classList.toggle("android-subpage", !_tabRoot[entry.page]); if (_tabRoot[entry.page] && !document.body.classList.contains("player-open")) { var _tb = document.getElementById("tabbar"); if (_tb) _tb.style.display = isDesktop() ? "" : "flex"; } else { var _tb2 = document.getElementById("tabbar"); if (_tb2) _tb2.style.display = "none"; }
     if (navPages[entry.page]) renderNav(entry.page);
     if(!isDesktop() && navPages[entry.page]) bindMainPager(root);
     var oldTop=document.getElementById("back-to-top");if(oldTop)oldTop.hidden=true;
@@ -557,7 +607,7 @@ function animateLocalBack(root){if(!motionAllowed()||!root.animate||backPreview)
 function installScrollTop(root,page){
   if(!/^(home|category|library|history|favorites|sources|liveSources|live|downloads|search)$/.test(page))return;
   var button=document.getElementById("back-to-top");if(!button){button=el('<button id="back-to-top" class="back-to-top" aria-label="回到顶部" title="回到顶部" hidden>'+icon("up")+'</button>');document.body.appendChild(button);}
-  function scroller(){if(page==="library")return root.querySelector('.library-merged-content[aria-hidden="false"]')||root;if(page!=="search")return root;var pane=root.querySelector('.search-result-pane[aria-hidden="false"]');return root.querySelector('.search-track.results-on')&&pane?pane:root.querySelector('.search-history-pane')||root;}
+  function scroller(){if(page==="category"&&!isDesktop())return root.querySelector('.discover-pane[aria-hidden="false"]')||root;if(page==="library")return root.querySelector('.library-merged-content[aria-hidden="false"]')||root;if(page!=="search")return root;var pane=root.querySelector('.search-result-pane[aria-hidden="false"]');return root.querySelector('.search-track.results-on')&&pane?pane:root.querySelector('.search-history-pane')||root;}
   function sync(){if(!root.isConnected||Router.current.root!==root)return;button.hidden=scroller().scrollTop<=1;}
   button.onclick=function(){if(root.__cancelCacheRestore)root.__cancelCacheRestore();scroller().scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});};
   button.classList.toggle("above-source-fab",page==="sources");root.__syncTop=sync;if(!root.__topBound){root.addEventListener("scroll",function(){if(root.__syncTop)root.__syncTop();},true);root.__topBound=true;}sync();requestAnimationFrame(sync);
@@ -593,8 +643,116 @@ var NAV = [
   { id: "favorites", label: "收藏", icon: "heart" },
   { id: "settings", label: "设置", icon: "settings" }
 ];
-var DESKTOP_NAV=NAV.slice();DESKTOP_NAV.splice(2,0,{id:"live",label:"直播",icon:"monitor"});
-var MOBILE_NAV=[NAV[0],{id:"category",label:"分类",icon:"grid"},{id:"library",label:"历史 / 收藏",icon:"history"},NAV[4]];
+var PC_ITEM={id:"pluginCenter",label:"插件中心",icon:"puzzle"};
+var DESKTOP_NAV=NAV.slice();DESKTOP_NAV.splice(2,0,{id:"live",label:"直播",icon:"monitor"});DESKTOP_NAV.splice(3,0,PC_ITEM);
+var MOBILE_NAV=[NAV[0],{id:"category",label:"分类",icon:"grid"},PC_ITEM,{id:"library",label:"历史/收藏",icon:"history"},NAV[4]];
+
+/* ===== r31 全局更新红点管理器（插件 / 视频源 / 软件新版本） ===== */
+window.YMUpdateDots = (function () {
+  var M = {
+    pluginKeys: {},
+    srcIds: {},
+    appUpdate: false,
+    srcCheckedAt: 0,
+    _plBusy: false,
+    _srBusy: false
+  };
+  try { M.appUpdate = localStorage.getItem("ym_app_upd_pending") === "1"; } catch (_) {}
+  function pCount() { return Object.keys(M.pluginKeys).length; }
+  function sCount() { return Object.keys(M.srcIds).length; }
+  function ensureDot(parent, on, cls) {
+    if (!parent) return;
+    var d = null, kids = parent.children || [];
+    for (var i = 0; i < kids.length; i++) if (kids[i].classList && kids[i].classList.contains("ym-upd-dot")) { d = kids[i]; break; }
+    if (on && !d) {
+      d = document.createElement("i");
+      d.className = "ym-upd-dot" + (cls ? " " + cls : "");
+      d.setAttribute("aria-label", "有更新");
+      parent.appendChild(d);
+    } else if (!on && d && d.parentNode) {
+      d.parentNode.removeChild(d);
+    }
+  }
+  M.syncNav = function () {
+    var nodes = document.querySelectorAll("#tabbar .nav-item, #sidebar .nav-item");
+    var pc = pCount() > 0, st = pc || sCount() > 0 || M.appUpdate;
+    for (var i = 0; i < nodes.length; i++) {
+      var id = nodes[i].getAttribute("data-nav");
+      if (id === "pluginCenter") ensureDot(nodes[i], pc, "nav-ym-dot");
+      else if (id === "settings") ensureDot(nodes[i], st, "nav-ym-dot");
+    }
+  };
+  M.syncDataDots = function () {
+    var nodes = document.querySelectorAll("[data-ym-dot]");
+    for (var i = 0; i < nodes.length; i++) {
+      var kind = nodes[i].getAttribute("data-ym-dot");
+      var on = kind === "src" ? sCount() > 0 : (kind === "app" ? !!M.appUpdate : (kind === "any" ? (pCount() > 0 || sCount() > 0 || M.appUpdate) : pCount() > 0));
+      var host = (nodes[i].classList.contains("set-item")) ? nodes[i].querySelector(".set-label") : nodes[i];
+      ensureDot(host, on);
+      if (host) host.classList.toggle("ym-has-dot", on);
+    }
+  };
+  M.syncAll = function () { M.syncNav(); M.syncDataDots(); };
+  M.setPluginsFromList = function (arr) {
+    var m = {};
+    (arr || []).forEach(function (p) { if (p && p.updateAvailable && p.key) m[p.key] = true; });
+    M.pluginKeys = m; M.syncAll();
+  };
+  M.setPluginsFromUpdateList = function (arr) {
+    var m = {};
+    (arr || []).forEach(function (u) { if (u && u.key) m[u.key] = true; });
+    M.pluginKeys = m; M.syncAll();
+  };
+  M.setSourcesFromUpdates = function (arr) {
+    var m = {};
+    (arr || []).forEach(function (u) { if (u && u.id) m[u.id] = true; });
+    M.srcIds = m; M.srcCheckedAt = Date.now(); M.syncAll();
+  };
+  M.syncFromOnlineItems = function (items) {
+    var m = {};
+    (items || []).forEach(function (it) { if (it && it.hasUpdate && it.id) m[it.id] = true; });
+    M.srcIds = m; M.srcCheckedAt = Date.now(); M.syncAll();
+  };
+  M.setAppUpdate = function (on, persist) {
+    M.appUpdate = !!on;
+    if (persist !== false) { try { localStorage.setItem("ym_app_upd_pending", M.appUpdate ? "1" : "0"); } catch (_) {} }
+    M.syncAll();
+  };
+  M.refreshPlugins = function () {
+    if (M._plBusy || typeof call !== "function") return Promise.resolve();
+    M._plBusy = true;
+    return call("pluginCenter.list", { force: false }).then(function (d) {
+      M.setPluginsFromList((d && d.plugins) || []);
+    }).catch(function () {}).finally(function () { M._plBusy = false; });
+  };
+  M.refreshSources = function (force) {
+    if (M._srBusy || typeof call !== "function") return Promise.resolve();
+    if (!force && M.srcCheckedAt && Date.now() - M.srcCheckedAt < 60000) return Promise.resolve();
+    M._srBusy = true; M.srcCheckedAt = Date.now();
+    return call("modules.checkUpdates", force ? { force: true } : {}).then(function (ups) {
+      M.setSourcesFromUpdates(ups || []);
+    }).catch(function () { M.srcCheckedAt = 0; }).finally(function () { M._srBusy = false; });
+  };
+  M.refreshApp = function () {
+    if (typeof call !== "function") return Promise.resolve();
+    return call("app.remoteConfig", {}).then(function (cfg) {
+      if (cfg && typeof cfg.newer === "boolean") M.setAppUpdate(!!cfg.newer, true);
+    }).catch(function () {});
+  };
+  try {
+    if (typeof Events !== "undefined" && Events.on) {
+      Events.on("pluginDownload", function (ev) {
+        if (ev && (ev.status === "done" || ev.status === "cancelled")) setTimeout(function () { M.refreshPlugins(); }, 600);
+      });
+      Events.on("pluginUpdatedList", function () { setTimeout(function () { M.refreshPlugins(); }, 350); });
+    }
+  } catch (_) {}
+  setTimeout(function () { M.refreshPlugins(); }, 2400);
+  setTimeout(function () { M.refreshSources(false); }, 3400);
+  setTimeout(function () { M.refreshApp(); }, 4400);
+  return M;
+})();
+
 function renderNav(active) {
   NAV = isDesktop()?DESKTOP_NAV:MOBILE_NAV;
   if(!isDesktop()&&active==="live")active="category";
@@ -613,6 +771,7 @@ function renderNav(active) {
   for (var j = 0; j < btns.length; j++) {
     btns[j].onclick = function () { var dest=this.getAttribute("data-nav");if(Router.current.page!==dest){switchMainTab(dest);} };
   }
+  if (window.YMUpdateDots) window.YMUpdateDots.syncNav();
 }
 
 var mainTabs={};
@@ -621,14 +780,14 @@ function bindNavSwipe(bar){if(bar.__navSwipe)return;bar.__navSwipe=true;var p=nu
 function switchMainTab(page,returning){
  if(!NAV.some(function(n){return n.id===page;})||Router.current.page===page)return;
  var old=Router.current, base=Router.stack[0];
- function retain(e){return e&&/^(home|category|library|history|favorites|live)$/.test(e.page)&&e.root&&e.root.__alive;}
+ function retain(e){return e&&/^(home|category|library|history|favorites|live|pluginCenter)$/.test(e.page)&&e.root&&e.root.__alive;}
  if(retain(base))mainTabs[base.page]=base;
  var entry=mainTabs[page];if(!retain(entry))entry={page:page,params:{},scroll:0};
  Router.stack.forEach(function(e){if(e!==entry&&!retain(e)&&e.root)e.root.__alive=false;});
  Router.stack=[entry];Router.render(entry,!returning&&NAV.findIndex(function(n){return n.id===page;})>NAV.findIndex(function(n){return n.id===(base||old).page;}),!!entry.root);renderNav(page);
 }
 function bindMainPager(root){if(root.__mainPager)return;root.__mainPager=true;var start=null;
- root.addEventListener("touchstart",function(e){if(e.touches.length!==1||e.target.closest("input,textarea,select,button,#catalog,.tabs,.chips,.catalog-nav,.range-tabs,.row-tools,.search-pager,.library-pager,.library-date-tabs,.discover-pager,.discover-tabs,.source-pager,.source-view-tabs,.tvbox-rule-sites")){start=null;return;}var t=e.touches[0];if(t.clientX<24||t.clientX>innerWidth-24){start=null;return;}start={x:t.clientX,y:t.clientY};},{passive:true});
+ root.addEventListener("touchstart",function(e){if(e.touches.length!==1||e.target.closest("input,textarea,select,button,#catalog,.tabs,.chips,.catalog-nav,.range-tabs,.row-tools,.search-pager,.library-pager,.library-date-tabs,.discover-pager,.discover-tabs,.source-pager,.source-view-tabs,.tvbox-rule-sites,.home-pager,.home-vp-track,.home-hero,#home-hero,#hero-stage,.v3-hero-card")){start=null;return;}var t=e.touches[0];if(t.clientX<24||t.clientX>innerWidth-24){start=null;return;}start={x:t.clientX,y:t.clientY};},{passive:true});
  root.addEventListener("touchmove",function(e){if(!start||!e.touches.length)return;var t=e.touches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;if(Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)){start=null;return;}if(Math.abs(dx)>20&&Math.abs(dx)>Math.abs(dy)*1.4&&e.cancelable)e.preventDefault();},{passive:false});
  root.addEventListener("touchend",function(e){if(!start)return;var t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y;start=null;if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.5)return;var order=window.LayoutEditor?LayoutEditor.navOrder():NAV,i=order.findIndex(function(n){return n.id===(Router.current.page==="live"&&!isDesktop()?"category":Router.current.page);}),n=order[i+(dx<0?1:-1)];if(n)switchMainTab(n.id);},{passive:true});root.addEventListener("touchcancel",function(){start=null;});
 }
@@ -727,7 +886,7 @@ function topbarScrollWatch(pageEl) {
 /* ---------- boot / layout recovery ---------- */
 function showStartup(root, message, failed) {
   if(!failed){root.innerHTML="";if(window.renderHomeStartup)renderHomeStartup(root);return;}
-  root.innerHTML = '<div class="startup-status"><div class="startup-version">优幕 1.1.0</div><h2>本地页面初始化</h2><p></p></div>';
+  root.innerHTML = '<div class="startup-status"><div class="startup-version">优幕 1.1.1</div><h2>本地页面初始化</h2><p></p></div>';
   root.querySelector("p").textContent = message;
   if (failed) {
     var b = document.createElement("button"); b.className = "btn btn-primary"; b.textContent = "重新连接";
@@ -752,7 +911,7 @@ function reportLayout(root, pageName) {
       r = root.getBoundingClientRect();
     }
     if (r.width > 1 && r.height > 1 && root.firstChild && nativeBridge()) {
-      call("device.uiReady", {page:pageName, width:Math.round(r.width),height:Math.round(r.height),version:"1.1.0",ready:App.ready}).catch(function(){});
+      call("device.uiReady", {page:pageName, width:Math.round(r.width),height:Math.round(r.height),version:(App.info&&App.info.version)||"1.1.0",ready:App.ready}).catch(function(){});
     }
   }); });
 }
@@ -763,14 +922,14 @@ window.addEventListener("resize", function () {
 });
 function startUi() {
   if (startUi.started) return; startUi.started = true;
-  renderNav("home"); Router.reset("home");
+  try { document.body.classList.add("boot-pending"); } catch (_) {}
   boot();
 }
 function boot() {
   if (boot.running || App.ready) return; boot.running = true;
   var attempt = 0;
   function fail(e) {
-    boot.running = false; App.startupError = "初始化失败：" + (e && e.message || e);
+    boot.running = false; try { document.body.classList.remove("boot-pending"); } catch (_) {} App.startupError = "初始化失败：" + (e && e.message || e);
     if (window.__errors && window.__errors.length) App.startupError += "；" + window.__errors.slice(-2).join("；");
     var entry = Router.current;
     if (entry && entry.page !== "settings" && entry.page !== "about") Router.render(entry, false);
@@ -787,16 +946,22 @@ function boot() {
       App.proxyBase = App.info.proxyBase || "";
       document.body.classList.add("platform-" + App.platform);
       if(isDesktop())installWindowBar();
-      return Promise.all([call("settings.all"),call("home.snapshot.get").catch(function(){return {}; })]);
+      var themeRefP = Promise.resolve(InstalledThemes.refresh()).catch(function(){return null;});
+      themeRefP.then(function(){ if(App.ready){ try{ applyTheme(); }catch(_){} } });
+      return Promise.all([call("settings.all"),call("home.snapshot.get").catch(function(){return {}; }),isDesktop()?Promise.resolve(0):call("device.statusInset").catch(function(){return {top:0};})]);
     }).then(function (s) {
-      var _sdisk = s[0] || {}; Object.keys(Settings.data || {}).forEach(function(k){ if (_sdisk[k] === undefined) _sdisk[k] = Settings.data[k]; }); if (Settings.data && Settings.data.tvboxV1 && window.TvBoxStore && TvBoxStore.data && _sdisk.tvboxV1 && _sdisk.tvboxV1 !== TvBoxStore.data) { try { TvBoxStore.data = null; } catch(_) {} } Settings.data = _sdisk; if (window.TvBoxStore) TvBoxStore.load();if(window.restoreHomeSnapshot)restoreHomeSnapshot(s[1]); if(Settings.get("aspect","contain")==="safeFit")Settings.set("aspect","contain"); if(isDesktop()){
+      if(!isDesktop())applyStatusInset(s[3]&&s[3].top);
+      var _sdisk = s[0] || {}; Object.keys(Settings.data || {}).forEach(function(k){ if (_sdisk[k] === undefined) _sdisk[k] = Settings.data[k]; }); if (Settings.data && Settings.data.tvboxV1 && window.TvBoxStore && TvBoxStore.data && _sdisk.tvboxV1 && _sdisk.tvboxV1 !== TvBoxStore.data) { try { TvBoxStore.data = null; } catch(_) {} } Settings.data = _sdisk; if (window.TvBoxStore) TvBoxStore.load();if(window.restoreHomeSnapshot)restoreHomeSnapshot(s[2]); if(Settings.get("aspect","contain")==="safeFit")Settings.set("aspect","contain"); if(isDesktop()){
         if(Settings.get("playerEngine","web")!=="web")Settings.set("playerEngine","web");
         if(!Settings.get("shortcutV109",false)){var old={back:"Numpad4",forward:"Numpad6",volumeUp:"Numpad8",volumeDown:"Numpad2",boost:"Numpad6"};Object.keys(old).forEach(function(k){if(Settings.get("shortcut:"+k,old[k])===old[k])Settings.set("shortcut:"+k,Shortcut.defaults[k]);});Settings.set("shortcutV109",true);}
       } App.ready = true; boot.running = false; applyTheme(); applyLayoutWidth();
-      if (!UiCheckpoint.restore() && Router.current) Router.render(Router.current, false);
+      document.body.classList.remove("boot-pending");
+      var restoredCk = false; try { restoredCk = UiCheckpoint.restore(); } catch (_) {}
+      if (!restoredCk) { if (!Router.current) { renderNav("home"); Router.reset("home"); } else { renderNav(Router.current.page || "home"); Router.render(Router.current, false); } }
       if(!isDesktop()&&window.prewarmDiscover)setTimeout(function(){var kick=function(){if(window.prewarmDiscover)window.prewarmDiscover();};if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:900});else kick();},350);
       if(!isDesktop())call("device.takeShortcut").then(openAppShortcut).catch(function(){});
       if(window.runCloudAutoBackup)setTimeout(function(){if(App.ready)window.runCloudAutoBackup();},700);
+      if(App.platform==="windows"&&window.KernelCenter)setTimeout(function(){try{KernelCenter.bootAutoDownload().catch(function(){});}catch(_){}} ,900);
       return (window.RemoteApp ? RemoteApp.check(false) : Promise.resolve()).then(function(){return call("modules.checkUpdates", {}).catch(function () { return []; });});
     }).then(function (updates) {
       if (updates && updates.length && window.showUpdateDialog) window.showUpdateDialog(updates);
@@ -893,7 +1058,7 @@ document.addEventListener("click",function(e){
   if(b&&(e.isTrusted||!window.PlayerMenuAnchor)){var r=b.getBoundingClientRect();if(r.width&&r.height)window.PlayerMenuAnchor=b;}
 },true);
 var iconHelp={plus:"添加",heartO:"收藏",monitor:"投屏",grid:"网格与集数",chevLeft:"上一项",back:"返回",close:"关闭",search:"搜索",add:"添加",trash:"删除",edit:"编辑",more:"更多操作",check:"确认",chevRight:"展开",chevDown:"展开选项",chevUp:"收起",up:"上移",down:"下移",refresh:"刷新",heart:"收藏",download:"缓存",settings:"设置",play:"播放",pause:"暂停",skip:"下一集",tv:"投屏",info:"详情",tune:"筛选与设置",lock:"锁定",unlock:"解锁",volume:"音量",speed:"倍速",fullscreen:"全屏",drag:"拖动排序",copy:"复制",history:"历史记录",home:"首页",menu:"菜单"};
-var toolTip=null,tipTarget=null;document.addEventListener("pointerover",function(e){if(!isDesktop()||e.pointerType==="touch")return;var b=e.target.closest("button,[role=button],.icon-btn,.switch");if(!b||b===tipTarget)return;var label=b.getAttribute("aria-label")||b.title||buttonHelp[b.id]||b.innerText.trim()||iconHelp[(b.querySelector("[data-icon]")||{getAttribute:function(){return "";}}).getAttribute("data-icon")];if(!label)return;tipTarget=b;if(!toolTip){toolTip=el('<div class="desktop-tooltip" role="tooltip"></div>');document.body.appendChild(toolTip);}toolTip.textContent=label;toolTip.classList.add("shown");var r=b.getBoundingClientRect();toolTip.style.left=Math.max(6,Math.min(innerWidth-toolTip.offsetWidth-6,r.left+(r.width-toolTip.offsetWidth)/2))+"px";toolTip.style.top=(r.top>toolTip.offsetHeight+10?r.top-toolTip.offsetHeight-8:r.bottom+8)+"px";});document.addEventListener("pointerout",function(e){if(tipTarget&&!tipTarget.contains(e.relatedTarget)){tipTarget=null;if(toolTip)toolTip.classList.remove("shown");}});document.addEventListener("pointerdown",function(){if(toolTip)toolTip.classList.remove("shown");},true);
+var toolTip=null,tipTarget=null;document.addEventListener("pointerover",function(e){if(!isDesktop()||e.pointerType==="touch")return;var b=e.target.closest("button,[role=button],.icon-btn,.switch");if(!b||b===tipTarget)return;if(b.closest("[data-no-tip],.kc-card,.kernel-card,.src-v6-item,.src-v6-with-kids"))return;var label=b.getAttribute("aria-label")||b.title||buttonHelp[b.id]||b.innerText.trim()||iconHelp[(b.querySelector("[data-icon]")||{getAttribute:function(){return "";}}).getAttribute("data-icon")];if(!label)return;tipTarget=b;if(!toolTip){toolTip=el('<div class="desktop-tooltip" role="tooltip"></div>');document.body.appendChild(toolTip);}toolTip.textContent=label;toolTip.classList.add("shown");var r=b.getBoundingClientRect();toolTip.style.left=Math.max(6,Math.min(innerWidth-toolTip.offsetWidth-6,r.left+(r.width-toolTip.offsetWidth)/2))+"px";toolTip.style.top=(r.top>toolTip.offsetHeight+10?r.top-toolTip.offsetHeight-8:r.bottom+8)+"px";});document.addEventListener("pointerout",function(e){if(tipTarget&&!tipTarget.contains(e.relatedTarget)){tipTarget=null;if(toolTip)toolTip.classList.remove("shown");}});document.addEventListener("pointerdown",function(){if(toolTip)toolTip.classList.remove("shown");},true);
 function enhanceRange(input){if(input.dataset.customSlider)return;input.dataset.customSlider="1";var parent=input.parentNode;if(!parent)return;var shell=el('<div class="custom-range"><div class="custom-range-track"><i></i><b></b></div></div>');parent.insertBefore(shell,input);shell.appendChild(input);function draw(){var min=Number(input.min||0),max=Number(input.max||100);shell.style.setProperty("--range-pct",Math.max(0,Math.min(100,(Number(input.value)-min)/Math.max(.0001,max-min)*100))+"%");shell.classList.toggle("disabled",input.disabled);}function position(e){var r=shell.getBoundingClientRect(),min=Number(input.min||0),max=Number(input.max||100),step=Number(input.step)||1;input.value=String(Math.max(min,Math.min(max,min+Math.round((Math.max(0,Math.min(1,(e.clientX-r.left-9)/Math.max(1,r.width-18)))*(max-min))/step)*step)));draw();input.dispatchEvent(new Event("input",{bubbles:true}));}shell.addEventListener("pointerdown",function(e){if(input.disabled||e.button!==0)return;e.preventDefault();input.focus();shell.setPointerCapture(e.pointerId);position(e);});shell.addEventListener("pointermove",function(e){if(shell.hasPointerCapture(e.pointerId))position(e);});shell.addEventListener("pointerup",function(e){if(shell.hasPointerCapture(e.pointerId)){position(e);input.dispatchEvent(new Event("change",{bubbles:true}));}});shell.addEventListener("pointercancel",function(){input.dispatchEvent(new Event("change",{bubbles:true}));});input.addEventListener("input",draw);input.addEventListener("change",draw);var descriptor=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value");Object.defineProperty(input,"value",{get:function(){return descriptor.get.call(input);},set:function(v){descriptor.set.call(input,v);draw();},configurable:true});draw();}
 var rangeObserver=new MutationObserver(function(records){records.forEach(function(r){r.addedNodes.forEach(function(n){if(n.nodeType!==1)return;if(n.matches('input[type=range]'))enhanceRange(n);n.querySelectorAll('input[type=range]').forEach(enhanceRange);});});});rangeObserver.observe(document.body,{childList:true,subtree:true});
 
@@ -907,6 +1072,7 @@ function openAppShortcut(v){var page=typeof v==="string"?v:v&&v.page;if(!App.rea
 Events.on("appShortcut",openAppShortcut);
 // Android system back is dispatched by AndroidX; no competing in-app edge gesture.
 Events.on("playerInsets",function(v){if(Router.current&&Router.current.page==="player")document.documentElement.style.setProperty("--player-status",(Number(v&&v.top)||0)+"px");});
+Events.on("statusInset",function(v){applyStatusInset(v&&v.top);});
 Events.on("shortcutAvailable",function(){if(App.ready)call("device.takeShortcut").then(openAppShortcut).catch(function(){});});
 
 function watchDramaKey(source,drama){return String(drama&&drama.id||String(source||"")+":title:"+String(drama&& (drama.title||drama.name)||"影视"));}
@@ -935,30 +1101,1101 @@ function updateEpisodeCacheBadge(mark){var st=mark.dataset.local?"completed":Epi
 function pollEpisodeCache(){if(!App.ready||EpisodeCacheStatus.pending||!document.querySelector("[data-cache-episode]"))return;EpisodeCacheStatus.pending=true;call("downloads.list").then(function(ts){var map=new Map();(ts||[]).forEach(function(t){var k=cacheIdentity(t.source,t.drama,t.chapter);if(map.get(k)!=="completed")map.set(k,t.status);});EpisodeCacheStatus.items=map;document.querySelectorAll("[data-cache-episode]").forEach(updateEpisodeCacheBadge);}).catch(function(){}).finally(function(){EpisodeCacheStatus.pending=false;});}
 setInterval(pollEpisodeCache,1800);
 
-/* Optional Windows JavaScript engines. Hardware decode remains under WebView2 control. */
+/* Windows remote kernels (libVLC / MPV / VLC) + external kernels. Decoded frames render into DOM canvas. */
 var WindowsKernel = (function(){
-  var builtin=window.Hls, loaded={};
-  function selection(){return App.platform==="windows"?Settings.get("windowsKernel","default"):"default";}
+  var builtin=window.Hls, loaded={}, nativeIds=["libvlc","mpv","vlc"];
+  function selection(){
+    if(App.platform!=="windows")return "default";
+    var s=Settings.get("windowsKernel","libvlc");
+    if(!s||s==="default"||s==="hls"||s==="dash"||s==="shaka")s="libvlc";
+    return s;
+  }
+  function normalizeStored(id){
+    if(id==="web")return "web";
+    return (nativeIds.indexOf(id)!==-1||String(id||"").indexOf("ext_")===0)?id:"libvlc";
+  }
+  function allIds(){
+    var ex=Settings.get("windowsExternalKernelIds",[])||[];
+    return nativeIds.concat(ex.filter(function(x){return typeof x==="string";}));
+  }
   function load(id){if(!builtin)builtin=window.Hls;if(id==="default")return Promise.resolve(builtin||window.Hls);if(loaded[id])return loaded[id];
     var p=call("kernels.url",{id:id}).then(function(url){return new Promise(function(resolve,reject){var script=document.createElement("script");script.src=url;script.onload=function(){var lib=id==="hls"?window.Hls:id==="dash"?window.dashjs:window.shaka;if(id==="hls"&&builtin)window.Hls=builtin;script.remove();if(lib)resolve(lib);else reject(Error("内核没有导出预期接口"));};script.onerror=function(){script.remove();reject(Error("无法加载已安装内核"));};document.head.appendChild(script);});});loaded[id]=p.catch(function(e){delete loaded[id];throw e;});return loaded[id];}
-  return {selection:selection,load:load,builtin:function(){return builtin||window.Hls;},forget:function(id){delete loaded[id];}};
+  return {selection:selection,normalizeStored:normalizeStored,nativeIds:nativeIds,allIds:allIds,load:load,builtin:function(){return builtin||window.Hls;},forget:function(id){delete loaded[id];}};
 })();
-function windowsKernelPanel(onChange){
-  var body=el('<div class="kernel-panel"><div class="kernel-hero"><span class="kernel-kicker">WINDOWS · PLAYBACK ENGINE</span><h3>播放器内核</h3><p>选择流媒体解析引擎。实际音视频解码由 WebView2 与系统自动管理。</p></div><div class="kernel-list"></div><div class="kernel-download" hidden aria-live="polite"><div class="kernel-download-head"><strong></strong><span class="kernel-percent"></span></div><progress max="100"></progress><div class="kernel-download-detail"></div></div><button class="btn btn-block kernel-restore">恢复原 WebView 播放器及默认解码</button><p class="ps-note">外部内核来自指定 JSON。清单没有签名或校验值，下载前请确认信任来源。切换后在下次加载时生效。</p></div>');
-  var list=body.querySelector(".kernel-list"),restore=body.querySelector(".kernel-restore"),panel=body.querySelector(".kernel-download"),busy=false,localBusy=false,polledBusy=false,timer=0,localError=null;
-  var desc={default:"内置 HLS + WebView2 · MP4 / HLS",hls:"HLS 自适应直播和点播",dash:"MPEG-DASH 自适应视频",shaka:"DASH / HLS 自适应流媒体"};
-  function size(n){n=Math.max(0,Number(n)||0);return n>=1048576?(n/1048576).toFixed(2)+" MB":(n/1024).toFixed(1)+" KB";}
-  function buttons(){busy=localBusy||polledBusy;restore.disabled=busy;list.querySelectorAll("button").forEach(function(b){b.disabled=busy||b.dataset.active==="yes";});}
-  function show(p){if(!p||!p.phase||p.phase==="idle")return;panel.hidden=false;var phase={connecting:"正在连接下载服务器",downloading:"正在下载",extracting:"正在解压和安装",done:"下载安装完成",error:"下载或安装失败"}[p.phase]||p.phase;
-    panel.querySelector("strong").textContent=(p.id||"")+" · "+phase;var bar=panel.querySelector("progress"),total=Number(p.total),bytes=Number(p.bytes)||0,known=total>0,percent=known?Math.min(100,Math.floor(bytes/total*100)):0;
-    if(p.phase==="done"||p.phase==="extracting"){bar.value=100;panel.querySelector(".kernel-percent").textContent="100%";}else if(known){bar.value=percent;panel.querySelector(".kernel-percent").textContent=percent+"%";}else{bar.removeAttribute("value");panel.querySelector(".kernel-percent").textContent="总大小未知";}
-    panel.querySelector(".kernel-download-detail").textContent=p.phase==="error"?(p.error||"请重试"):size(bytes)+" / "+(known?size(total):"未知")+(p.phase==="downloading"?" · "+size(p.speed)+"/s":"");
+
+var KernelCenter = (function(){
+  var JSON_URL='https://pub-eb04bc07615c478999ef6ea4cc366e3b.r2.dev/json/%E4%BC%98%E5%B9%95/windows_player_kernel.json';
+  var tasks={}, engines=[], title='Windows播放器内核', fromNet=true, catalogError='';
+  var subs=[], timer=0, pollBusy=false;
+
+  function isActiveStatus(s){return s==='downloading'||s==='connecting'||s==='extracting';}
+  function anyActive(){return Object.keys(tasks).some(function(k){return isActiveStatus(tasks[k].status);});}
+  function taskOf(id){return tasks[id]||{id:id,status:'idle',bytes:0,total:0,speed:0,error:''};}
+  function kernelOf(id){for(var i=0;i<engines.length;i++)if(engines[i].id===id)return engines[i];return null;}
+  function fmtBytes(n){n=Number(n)||0;if(n>=1073741824)return (n/1073741824).toFixed(2)+' GB';if(n>=1048576)return (n/1048576).toFixed(1)+' MB';if(n>=1024)return (n/1024).toFixed(0)+' KB';return n+' B';}
+  function fmtSpeed(b){b=Number(b)||0;if(b<=0)return '0 KB/s';return fmtBytes(b)+'/s';}
+
+  function ingestTasks(arr){
+    var next={}, statusChanged=false, doneIds=[], prev=tasks;
+    (arr||[]).forEach(function(t){if(t&&t.id)next[t.id]=t;});
+    var keys={};Object.keys(prev).forEach(function(k){keys[k]=1;});Object.keys(next).forEach(function(k){keys[k]=1;});
+    Object.keys(keys).forEach(function(id){
+      var a=prev[id],b=next[id];
+      var sa=a?a.status:'idle',sb=b?b.status:'idle';
+      if(sa!==sb)statusChanged=true;
+      if(sb==='done'&&sa!=='done')doneIds.push(id);
+    });
+    tasks=next;
+    return {statusChanged:statusChanged,doneIds:doneIds};
   }
-  function poll(){if(!body.isConnected){clearTimeout(timer);return;}call("kernels.status").then(function(p){if(!body.isConnected)return;var was=polledBusy;polledBusy=!!(p&&p.busy);if(p&&p.phase&&!localError)show(p);buttons();if(was&&!polledBusy&&!localBusy)draw();}).catch(function(){}).finally(function(){if(body.isConnected)timer=setTimeout(poll,busy?500:1000);});}
-  async function select(id){await call("settings.set",{key:"windowsKernel",value:id});Settings.data.windowsKernel=id;if(id==="default"){await call("settings.set",{key:"decoderMode",value:"auto"});Settings.data.decoderMode="auto";}toast(id==="default"?"已恢复默认播放器":"内核已切换");if(onChange&&body.isConnected)onChange();else draw();}
-  function draw(){call("kernels.list").then(function(data){if(!body.isConnected)return;list.replaceChildren();[{id:"default",name:"WebView2 · 默认",installed:true}].concat(data||[]).forEach(function(k){var active=WindowsKernel.selection()===k.id,row=el('<div class="kernel-card"><div class="kernel-mark">'+(k.id==="default"?"W":k.id.slice(0,1).toUpperCase())+'</div><div class="kernel-info"><strong></strong><small></small><span></span></div><button class="btn btn-sm"></button></div>');row.classList.toggle("selected",active);row.querySelector("strong").textContent=k.name;row.querySelector("small").textContent=desc[k.id]||"";row.querySelector(".kernel-info span").textContent=active?"当前使用":k.installed?"已安装":"未下载";var b=row.querySelector("button");b.textContent=active?"使用中":k.installed?"启用":"下载并启用";b.dataset.active=active?"yes":"no";b.onclick=async function(){if(busy)return;localError=null;try{if(!k.installed){var yes=await confirmDlg({title:"信任第三方内核？",body:"将下载并执行来自指定 JSON 的 "+k.name+" JavaScript。该来源未提供签名或校验值，只有确认信任时才继续。"});if(!yes||busy)return;localBusy=true;buttons();b.textContent="下载中…";show({id:k.id,phase:"connecting",bytes:0,total:-1});await call("kernels.install",{id:k.id,trusted:true});WindowsKernel.forget(k.id);}if(k.id!=="default")await WindowsKernel.load(k.id);await select(k.id);}catch(e){localError=e.message;show({id:k.id,phase:"error",error:e.message});toast(e.message);}finally{localBusy=false;buttons();draw();}};list.appendChild(row);});buttons();}).catch(function(e){list.textContent=e.message;});}
-  restore.onclick=function(){if(!busy)select("default").catch(function(e){toast(e.message);});};draw();setTimeout(poll,0);return body;
+  function ingestEngines(res){
+    if(res&&Array.isArray(res.kernels)){
+      engines=res.kernels;
+      var extIds=[], extMap={};
+      engines.forEach(function(k){if(k.external){extIds.push(k.id);extMap[k.id]={engine:k.engine||'libvlc',name:k.name};}});
+      Settings.set("windowsExternalKernelIds",extIds);
+      Settings.set("windowsExternalKernelMap",extMap);
+      var firstRemote=engines.filter(function(k){return !k.external;})[0];
+      if(firstRemote&&firstRemote.fileName)title='Windows播放器内核';
+    }
+    if(res&&res.downloads)ingestTasks(res.downloads);
+  }
+  function refresh(){
+    return call("winPlayer.engines").then(function(r){ingestEngines(r);return r;}).catch(function(){return null;});
+  }
+  function notify(s){subs.slice().forEach(function(sub){if(sub.root&&!sub.root.isConnected)return;try{sub.fn(s);}catch(e){}});}
+  function ensureTimer(){
+    if(timer)return;
+    timer=setInterval(tick,450);
+  }
+  function tick(){
+    subs=subs.filter(function(s){return !s.root||s.root.isConnected;});
+    if(!subs.length&&!anyActive()){clearInterval(timer);timer=0;return;}
+    if(pollBusy)return;pollBusy=true;
+    call("winPlayer.downloads").then(function(r){
+      var ing=ingestTasks(r&&r.tasks);
+      if(ing.doneIds.length||ing.statusChanged){
+        refresh().then(function(){notify({structural:true,doneIds:ing.doneIds});});
+      }else notify({structural:false,doneIds:[]});
+    }).catch(function(){}).finally(function(){pollBusy=false;});
+  }
+  function subscribe(root,fn){var sub={root:root,fn:fn};subs.push(sub);ensureTimer();return function(){subs=subs.filter(function(x){return x!==sub;});};}
+
+  function start(id){var p=call("winPlayer.downloadKernel",{id:id});ensureTimer();return p.then(function(r){return pollOnce(r);});}
+  function pause(id){return call("winPlayer.pauseKernelDownload",{id:id}).then(function(r){ingestSingle(r&&r.task);ensureTimer();notify({structural:true,doneIds:[]});return r;});}
+  function resume(id){var p=call("winPlayer.resumeKernelDownload",{id:id});ensureTimer();return p.then(function(r){ingestSingle(r&&r.task);notify({structural:true,doneIds:[]});return r;});}
+  function cancel(id){return call("winPlayer.cancelKernelDownload",{id:id}).then(function(r){delete tasks[id];ensureTimer();notify({structural:true,doneIds:[]});setTimeout(function(){refresh().then(function(){notify({structural:true,doneIds:[]});});},500);return r;});}
+  function pollOnce(r){if(r&&r.task)ingestSingle(r.task);ensureTimer();notify({structural:true,doneIds:[]});return r;}
+  function ingestSingle(t){if(t&&t.id){tasks[t.id]=t;}}
+
+  function removeExternal(id){return call("winPlayer.removeExternalKernel",{id:id}).then(function(r){return refresh().then(function(){notify({structural:true,doneIds:[]});return r;});});}
+  function deleteKernel(id){return call("winPlayer.deleteKernel",{id:id}).then(function(r){return refresh().then(function(){notify({structural:true,doneIds:[]});return r;});});}
+  function addExternalPick(mode,name){
+    return call("winPlayer.pickExternalKernel",{mode:mode||"dir",name:name||""}).then(function(r){
+      if(r&&(r.cancelled||r.error))return r;
+      return refresh().then(function(){notify({structural:true,doneIds:[]});return r;});
+    });
+  }
+  function addExternalPath(path,name){
+    return call("winPlayer.addExternalKernel",{path:path,name:name||""}).then(function(r){
+      return refresh().then(function(){notify({structural:true,doneIds:[]});return r;});
+    });
+  }
+  function refreshRemote(){return call("winPlayer.refreshCatalog").then(function(r){fromNet=!(r&&r.fromNetwork===false);if(r&&r.catalogError)catalogError=r.catalogError;ingestEngines(r);if(r&&r.kernels)engines=r.kernels;notify({structural:true,doneIds:[]});return r;});}
+
+  function openAddExternalMenu(onDone){
+    chooseSheet("添加外部内核",[
+      {v:"dir",label:"选择外部内核文件夹"},
+      {v:"dll",label:"选择 libvlc.dll / libmpv-2.dll 文件"},
+      {v:"manual",label:"手动输入目录或 DLL 路径"}
+    ],"dir",function(v){
+      if(v==="manual"){
+        var body=el('<div class="kc-manual-box"><p class="ps-note">输入包含 libvlc.dll（含 plugins）或 libmpv-2.dll 的文件夹完整路径，或直接选择 DLL 文件路径。</p><input type="text" class="kc-path-input" placeholder="例如 D:\\\\Kernels\\\\libvlc 或 D:\\\\mpv\\\\libmpv-2.dll" style="width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);font-size:13px;margin:8px 0 12px;"><button type="button" class="btn btn-primary btn-block kc-path-ok">确认添加</button></div>');
+        var sh=sheet({title:"手动添加外部内核",body:body});
+        body.querySelector(".kc-path-ok").onclick=function(){
+          var val=body.querySelector(".kc-path-input").value.trim();
+          if(!val)return toast("请输入路径");
+          addExternalPath(val,"").then(function(r){
+            if(r&&r.error)return toast(r.error||"添加失败",3200);
+            var k=r&&(r.kernel||(r.data&&r.data.kernel));toast("已添加外部内核："+((k&&k.name)||val),2200);sh.close();if(onDone)onDone(r);
+          }).catch(function(e){toast(e.message||"添加失败");});
+        };
+        return;
+      }
+      addExternalPick(v,"").then(function(r){
+        if(!r||r.cancelled)return;
+        if(r.error)return toast(r.error||"添加失败",3400);
+        var k=r.kernel||(r.data&&r.data.kernel);toast("已添加外部内核："+((k&&k.name)||"外部内核"),2200);if(onDone)onDone(r);
+      }).catch(function(e){toast(e.message||"添加失败",3000);});
+    });
+  }
+
+  /* Clean custom-drawn kernel cards: monogram avatar, concise info, single CTA or compact menu. */
+  var BOOT_IDS = ["libvlc","mpv","vlc"];
+  var TONES = { libvlc:"kc-tone-a", mpv:"kc-tone-b", vlc:"kc-tone-c" };
+  var MONO = { libvlc:"LV", mpv:"MP", vlc:"VL" };
+
+  function readyNativeIds(){
+    return BOOT_IDS.filter(function(id){var k=kernelOf(id);return !!(k && k.downloaded && k.available!==false);});
+  }
+  function applyKernel(id){
+    Settings.set("windowsKernel",id);Settings.data.windowsKernel=id;
+    try{ if(window.Events) Events.fire("windowsKernelChanged",{id:id}); }catch(_){}
+  }
+  function isKernelReady(k){return !!(k && k.downloaded && k.available!==false);}
+  function ensureSelectedReady(){
+    var cur=WindowsKernel.selection();
+    if(cur==="web")return cur;
+    var ck=kernelOf(cur);
+    if(isKernelReady(ck))return cur;
+    var rn=readyNativeIds();
+    if(rn.length){applyKernel(rn[0]);return rn[0];}
+    var ex=engines.filter(function(k){return k.external && isKernelReady(k);})[0];
+    if(ex){applyKernel(ex.id);return ex.id;}
+    return cur;
+  }
+  function checkReady(){
+    return refresh().then(function(){
+      var cur=WindowsKernel.selection(), ck=kernelOf(cur), rn=readyNativeIds();
+      var extReady=engines.some(function(k){return k.external && isKernelReady(k);});
+      return {anyReady:rn.length>0||extReady, nativeReady:rn, selectedReady:isKernelReady(ck)};
+    });
+  }
+  function startMissingAll(){
+    return refresh().then(function(){
+      var jobs=[];
+      BOOT_IDS.forEach(function(id){
+        var k=kernelOf(id), t=taskOf(id);
+        if(isKernelReady(k)||isActiveStatus(t.status))return;
+        jobs.push(start(id).catch(function(e){return {error:(e&&e.message)||"启动下载失败"};}));
+      });
+      return Promise.all(jobs);
+    });
+  }
+
+  // Global startup monitor: once downloads are running, first completed kernel becomes default.
+  var bootMon = { unsub:null, doneOrder:[], applied:false };
+  function startBootMonitor(fresh){
+    if(bootMon.unsub){if(!fresh)return;bootMon.unsub();bootMon.unsub=null;}
+    bootMon.doneOrder=[];bootMon.applied=false;
+    bootMon.unsub=subscribe(document.body,function(ev){
+      if(ev&&Array.isArray(ev.doneIds))ev.doneIds.forEach(function(id){if(BOOT_IDS.indexOf(id)!==-1&&bootMon.doneOrder.indexOf(id)<0)bootMon.doneOrder.push(id);});
+      var rn=readyNativeIds();
+      var inOrder=bootMon.doneOrder.filter(function(id){return BOOT_IDS.indexOf(id)!==-1&&rn.indexOf(id)!==-1;});
+      // Only kernels that genuinely finished downloading in this session count (never pre-installed ones).
+      if(!bootMon.applied && inOrder.length){
+        var pick=inOrder[0];
+        bootMon.applied=true;
+        applyKernel(pick);
+        var nm=(kernelOf(pick)&&kernelOf(pick).name)||pick;
+        toast("「"+nm+"」播放内核已下载完成，已自动设为默认播放内核",2600);
+      }
+      // Clean up global monitor once all builtin kernels are ready or all activity has settled after applying.
+      if((rn.length===BOOT_IDS.length&&!anyActive())||(bootMon.applied&&!anyActive())){
+        if(bootMon.unsub){bootMon.unsub();bootMon.unsub=null;}
+      }
+    });
+  }
+  function bootAutoDownload(){
+    if(App.platform!=="windows")return Promise.resolve({platform:"skip"});
+    return refresh().then(function(){
+      var rn=readyNativeIds();
+      if(rn.length){ensureSelectedReady();return {autoStarted:false,ready:rn};}
+      startBootMonitor(true);
+      return startMissingAll().then(function(){return {autoStarted:true};});
+    });
+  }
+
+  function shortName(k){return (k&&(k.name||k.title))||k.id;}
+  function verText(k){
+    if(k.external)return "外部内核";
+    var f=k.fileName||"";
+    var m=f.match(/(\d+\.\d+(?:\.\d+)*)/);
+    return m?("v"+m[1]):"内核包";
+  }
+  function subLineFor(k,t){
+    if(k.external){
+      if(k.available===false)return "外部路径不可用，请检查原文件位置";
+      return "外部内核 · 本机已添加";
+    }
+    if(t.status==='error')return "下载失败：" + String(t.error||"网络异常，可点击重试").slice(0,34);
+    if(t.status==='paused')return "下载已暂停 · 支持断点继续下载";
+    if(t.status==='extracting')return "正在自动解压并安装内核文件…";
+    if(t.status==='connecting')return "正在连接下载服务器…";
+    if(t.status==='downloading')return "正在下载内核安装包…";
+    if(isKernelReady(k))return k.id==='libvlc'?"经典原生解码内核 · 兼容性强":k.id==='mpv'?"轻量高性能解码内核 · 起播迅速":"桌面增强内核 · 硬件解码稳定";
+    return "远程内核包 · 下载完成后自动解压安装";
+  }
+  function badgeInfo(k,t){
+    var st=t.status;
+    if(st==='extracting')return {cls:"is-busy",txt:"解压安装中"};
+    if(st==='downloading'||st==='connecting')return {cls:"is-busy",txt:"下载中"};
+    if(st==='paused')return {cls:"is-pause",txt:"已暂停"};
+    if(st==='error')return {cls:"is-err",txt:"下载失败"};
+    if(isKernelReady(k))return {cls:"is-ok",txt:k.external?"外部可用":"已就绪"};
+    return {cls:"is-none",txt:"未下载"};
+  }
+
+  function renderListInto(container, opts){
+    opts=opts||{};
+    var mode=opts.context||"panel";
+    var curAuto={};
+    var lastStatusSig='';
+
+    function orderedIds(){
+      var ex=engines.filter(function(k){return k.external;}).map(function(k){return k.id;});
+      return BOOT_IDS.concat(ex);
+    }
+    function currentSig(){
+      return WindowsKernel.selection()+'#'+orderedIds().map(function(id){var k=kernelOf(id);return (k&&k.downloaded?1:0)+':'+(k&&k.available===false?0:1)+':'+taskOf(id).status;}).join(',');
+    }
+
+    function addMenuOpt(body, sh, ic, label, cls, fn){
+      var b=el('<button type="button" class="app-menu-option kc-menu-opt '+cls+'">'+icon(ic)+'<span>'+esc(label)+'</span></button>');
+      b.onclick=function(e){e.stopPropagation();sh.close();setTimeout(fn,20);};
+      body.appendChild(b);
+    }
+
+    function doDelete(k){
+      confirmDlg({title:"删除播放内核",body:"确定删除已下载的「"+shortName(k)+"」内核文件？若当前正在使用该内核，建议先切换其它内核。",danger:true,okText:"删除内核"}).then(function(ok){
+        if(!ok)return;
+        deleteKernel(k.id).then(function(r){
+          if(r&&(r.ok===false||r.error)){toast(r.error||"删除失败");return;}
+          if(WindowsKernel.selection()===k.id){
+            var rn=readyNativeIds().filter(function(x){return x!==k.id;});
+            if(rn[0])applyKernel(rn[0]);
+            if(opts.onSelect)opts.onSelect(WindowsKernel.selection());
+          }
+          toast("已删除内核："+shortName(k));build();
+        }).catch(function(e){toast(e.message||"删除失败");});
+      });
+    }
+    function doRemoveExt(k){
+      confirmDlg({title:"移除外部内核记录",body:"将从软件中移除「"+shortName(k)+"」外部内核引用，不会删除您磁盘上的原文件。",okText:"移除记录"}).then(function(ok){
+        if(!ok)return;
+        removeExternal(k.id).then(function(){
+          if(WindowsKernel.selection()===k.id){
+            var rn=readyNativeIds();
+            applyKernel(rn[0]||"libvlc");
+          }
+          toast("已移除外部内核记录");build();
+        }).catch(function(e){toast(e.message||"操作失败");});
+      });
+    }
+    function doReinstall(k){
+      var t=taskOf(k.id);
+      if(isActiveStatus(t.status)){toast("该内核正在下载中");return;}
+      curAuto[k.id]={armedAt:Date.now(),ran:true};
+      var p=deleteKernel(k.id).then(function(){return start(k.id);});
+      p.then(function(r){if(r&&r.error)toast(r.error);else toast("已开始重新下载「"+shortName(k)+"」",1600);})
+       .catch(function(e){toast(e.message||"下载失败");});
+    }
+
+    function openCardMenu(anchor, k){
+      var menuBody=el('<div class="scope-menu-list kc-menu-list"></div>');
+      var sh=sheet({title:shortName(k)+" · 内核选项",body:menuBody,menuAnchor:anchor,menuWidth:248});
+      var t=taskOf(k.id), ready=isKernelReady(k), sel=WindowsKernel.selection()===k.id;
+      if(ready && !sel){
+        addMenuOpt(menuBody, sh, "check", "设为默认内核", "kc-menu-use", function(){chooseKernel(k);});
+      }
+      if(!k.external){
+        if(isActiveStatus(t.status)){
+          addMenuOpt(menuBody, sh, "pause", "暂停下载", "kc-menu-pause", function(){pause(k.id).catch(function(e){toast(e.message);});});
+        } else if(t.status==='paused'){
+          addMenuOpt(menuBody, sh, "play", "继续下载", "kc-menu-resume", function(){resume(k.id).catch(function(e){toast(e.message);});});
+        }
+        if(t.status!=='idle'||!ready){
+          if(isActiveStatus(t.status)||t.status==='paused'||t.status==='error'){
+            addMenuOpt(menuBody, sh, "close", "取消下载任务", "kc-menu-cancel", function(){cancel(k.id).catch(function(e){toast(e.message);});});
+          }
+        }
+        if(!isActiveStatus(t.status)){
+          addMenuOpt(menuBody, sh, "refresh", ready?"重新下载内核":"重新下载", "kc-menu-reinstall", function(){doReinstall(k);});
+        }
+      }
+      if(ready && !k.external){
+        addMenuOpt(menuBody, sh, "trash", "删除内核文件", "kc-menu-delete kc-danger-opt", function(){doDelete(k);});
+      }
+      if(k.external){
+        addMenuOpt(menuBody, sh, "trash", "移除外部内核记录", "kc-menu-remove-ext kc-danger-opt", function(){doRemoveExt(k);});
+      }
+      addMenuOpt(menuBody, sh, "download", "查看下载任务与速度", "kc-menu-dialog", function(){openKernelDialog({mode:"manage"});});
+    }
+
+    function chooseKernel(k){
+      if(!isKernelReady(k))return;
+      applyKernel(k.id);
+      toast("已切换至「"+shortName(k)+"」内核",1600);
+      build();
+      if(opts.onSelect)opts.onSelect(k.id);
+    }
+
+    function mkMiniBtn(cls, ic, label, fn){
+      var b=el('<button type="button" class="kc-mini-btn '+cls+'">'+(ic?icon(ic):'')+'<span>'+esc(label)+'</span></button>');
+      b.onclick=function(e){e.stopPropagation();fn();};
+      return b;
+    }
+
+    function renderDlZone(k, zone, t){
+      zone.replaceChildren();
+      var st=t.status, active=isActiveStatus(st), paused=st==='paused', err=st==='error';
+      var barWrap=el('<div class="kc-bar'+(st==='extracting'?' indeterminate':'')+'"><i></i></div>');
+      var pct=t.total>0?Math.min(100,Math.round((Number(t.bytes)||0)/Number(t.total)*100)):((st==='done'||st==='extracting')?100:0);
+      barWrap.firstChild.style.width=(st==='extracting'?100:pct)+'%';
+      if(active||paused)zone.appendChild(barWrap);
+
+      var row=el('<div class="kc-dl-row"></div>');
+      var hint=el('<span class="kc-dl-hint"></span>');
+      hint.textContent=subLineFor(k,t);
+      row.appendChild(hint);
+
+      if(active){
+        var stats=el('<div class="kc-dl-inline-stats"><span class="kc-pct">'+(st==='extracting'?'解压中':pct+'%')+'</span><span class="kc-bytes">'+(t.bytes?fmtBytes(t.bytes):'0 MB')+(t.total?' / '+fmtBytes(t.total):'')+'</span><span class="kc-speed">'+(st==='downloading'?fmtSpeed(t.speed):'')+'</span></div>');
+        row.appendChild(stats);
+      }
+      var btns=el('<div class="kc-inline-btns"></div>');
+      if(active){
+        btns.appendChild(mkMiniBtn("kc-pause","pause","暂停",function(){pause(k.id).catch(function(e){toast(e.message);});}));
+        btns.appendChild(mkMiniBtn("kc-cancel","close","取消",function(){cancel(k.id).catch(function(){});}));
+      }else if(paused){
+        btns.appendChild(mkMiniBtn("kc-resume kc-primary-mini","play","继续下载",function(){curAuto[k.id]={armedAt:Date.now(),ran:true};resume(k.id).catch(function(e){toast(e.message);});}));
+        btns.appendChild(mkMiniBtn("kc-cancel","close","取消",function(){cancel(k.id).catch(function(){});}));
+      }else if(err){
+        btns.appendChild(mkMiniBtn("kc-start kc-primary-mini","refresh","重试下载",function(){curAuto[k.id]={armedAt:Date.now(),ran:false};start(k.id).catch(function(e){toast(e.message);});}));
+        btns.appendChild(mkMiniBtn("kc-cancel","close","清除任务",function(){cancel(k.id).catch(function(){});}));
+      }else{
+        btns.appendChild(mkMiniBtn("kc-start kc-primary-mini","download","下载内核",function(){
+          curAuto[k.id]={armedAt:Date.now(),ran:false};
+          start(k.id).then(function(r){if(r&&r.error)toast(r.error);}).catch(function(e){toast(e.message||'下载失败');});
+        }));
+      }
+      row.appendChild(btns);
+      zone.appendChild(row);
+    }
+
+    function build(){
+      var sel=WindowsKernel.selection();
+      container.replaceChildren();
+      var listBox=el('<div class="kc-list"></div>');
+      orderedIds().forEach(function(id){
+        var k=kernelOf(id)||{id:id,name:id==='libvlc'?'libVLC':id==='mpv'?'MPV':'VLC',downloaded:false,available:false};
+        var t=taskOf(id), ready=isKernelReady(k);
+        var card=el('<div class="kernel-card kc-card win-core-card'+(sel===id?' selected':'')+(k.external?' is-external':'')+'" data-kid="'+esc(id)+'" data-no-tip="1"></div>');
+        var tone=k.external?'kc-tone-d':(TONES[id]||'kc-tone-a');
+        var mark=k.external?'EX':(MONO[id]||'KC');
+
+        var head=el('<div class="kc-head"></div>');
+        head.appendChild(el('<div class="kc-mark '+tone+'">'+mark+'</div>'));
+        var main=el('<div class="kc-main"><div class="kc-name-row"><strong class="kc-name"></strong><span class="kc-ver"></span><span class="kc-badge"></span></div><div class="kc-desc"></div></div>');
+        main.querySelector(".kc-name").textContent=shortName(k);
+        main.querySelector(".kc-ver").textContent=verText(k);
+        main.querySelector(".kc-desc").textContent=subLineFor(k,t);
+        head.appendChild(main);
+
+        var hActs=el('<div class="kc-head-actions"></div>');
+        if(ready){
+          if(sel===id)hActs.appendChild(el('<span class="kc-cur-pill">'+icon('check')+'<span>使用中</span></span>'));
+          else hActs.appendChild(el('<button type="button" class="kc-use-btn">使用</button>'));
+        }
+        var moreBtn=el('<button type="button" class="kc-more-btn" aria-label="更多内核操作" data-no-tip="1">'+icon('more')+'</button>');
+        hActs.appendChild(moreBtn);
+        head.appendChild(hActs);
+
+        card.appendChild(head);
+        var zone=el('<div class="kc-dl-zone"></div>');
+        if(!ready)card.appendChild(zone);
+
+        // Events (stop propagation from inner controls so card click only selects/starts cleanly)
+        moreBtn.onclick=function(e){e.stopPropagation();openCardMenu(moreBtn,kernelOf(id)||k);};
+        hActs.querySelectorAll(".kc-use-btn").forEach(function(b){b.onclick=function(e){e.stopPropagation();chooseKernel(kernelOf(id)||k);};});
+        card.onclick=function(e){
+          if(e.target.closest("button"))return;
+          if(isKernelReady(k)){chooseKernel(k);return;}
+          if(k.external){toast("外部内核路径当前不可用，请检查文件是否移动或移除记录");return;}
+          var st=taskOf(k.id).status;
+          if(st==='paused'){curAuto[k.id]={armedAt:Date.now(),ran:true};resume(k.id).catch(function(e){toast(e.message);});}
+          else if(!isActiveStatus(st)){curAuto[k.id]={armedAt:Date.now(),ran:false};start(k.id).catch(function(e){toast(e.message||'下载失败');});}
+        };
+
+        card._zoneKey=null;
+        card._zone=zone;
+        card._k=k;
+        card._update=function(){
+          var t2=taskOf(k.id), k2=kernelOf(id)||k;
+          var ready2=isKernelReady(k2), sel2=WindowsKernel.selection()===id;
+          var badge=badgeInfo(k2,t2), bEl=card.querySelector(".kc-badge");
+          bEl.className='kc-badge '+badge.cls;bEl.textContent=badge.txt;
+          card.querySelector(".kc-desc").textContent=subLineFor(k2,t2);
+          card.classList.toggle("selected",sel2);
+          var zKey=ready2?('ready|'+sel2):(t2.status+'|'+(t2.status==='error'?'e':'')+'|'+(sel2?'1':'0'));
+          if(!ready2){
+            if(!card.contains(card._zone))card.appendChild(card._zone);
+            if(card._zoneKey!==zKey){renderDlZone(k2,card._zone,t2);card._zoneKey=zKey;}
+            else{
+              var bar=card._zone.querySelector(".kc-bar > i");
+              var pct=t2.total>0?Math.min(100,Math.round((Number(t2.bytes)||0)/Number(t2.total)*100)):0;
+              if(bar){bar.style.width=(t2.status==='extracting'?100:pct)+'%';card._zone.querySelector(".kc-bar").classList.toggle("indeterminate",t2.status==='extracting');}
+              var pctEl=card._zone.querySelector(".kc-pct");if(pctEl)pctEl.textContent=t2.status==='extracting'?'解压中':(t2.status==='connecting'?'连接中':(pct+'%'));
+              var byEl=card._zone.querySelector(".kc-bytes");if(byEl)byEl.textContent=(t2.bytes?fmtBytes(t2.bytes):'0 MB')+(t2.total?' / '+fmtBytes(t2.total):'');
+              var spEl=card._zone.querySelector(".kc-speed");if(spEl)spEl.textContent=t2.status==='downloading'?fmtSpeed(t2.speed):'';
+            }
+          }else{
+            card._zone.remove();card._zoneKey=null;
+            card._useKey='ready|'+(sel2?1:0)+'|'+sel;
+            // Re-render header action buttons if selection state changed
+            var sig='ha|'+(sel2?1:0);
+            if(card._haSig!==sig){
+              card._haSig=sig;
+              hActs.replaceChildren();
+              if(sel2)hActs.appendChild(el('<span class="kc-cur-pill">'+icon('check')+'<span>使用中</span></span>'));
+              else{var ub=el('<button type="button" class="kc-use-btn">使用</button>');ub.onclick=function(e){e.stopPropagation();chooseKernel(kernelOf(id)||k);};hActs.appendChild(ub);}
+              hActs.appendChild(moreBtn);
+            }
+          }
+        };
+        card._k=k;
+        card._id=id;
+        listBox.appendChild(card);
+      });
+      container.appendChild(listBox);
+      lastStatusSig=currentSig();
+      syncAll();
+    }
+
+    function syncAll(){
+      var sig=currentSig();
+      if(sig!==lastStatusSig){build();return;}
+      var cards=container.querySelectorAll(".kc-card");
+      for(var i=0;i<cards.length;i++)if(cards[i]._update)cards[i]._update();
+    }
+
+    function checkAutoDone(ev){
+      Object.keys(curAuto).forEach(function(id){
+        var rec=curAuto[id];if(!rec)return;
+        var st=taskOf(id).status;
+        if(st==='downloading'||st==='connecting'||st==='extracting'||st==='paused')rec.ran=true;
+        if(st==='done'&&(rec.ran||Date.now()-rec.armedAt>1200)){
+          delete curAuto[id];
+          var nm=(kernelOf(id)&&kernelOf(id).name)||id;
+          if(mode!=='page'){
+            applyKernel(id);
+            toast("内核「"+nm+"」已安装完成，正在使用",2000);
+            if(opts.onDownloaded)opts.onDownloaded(id);
+          }else{
+            if(!isKernelReady(kernelOf(WindowsKernel.selection())))ensureSelectedReady();
+            toast("内核「"+nm+"」下载安装完成",2000);
+            refresh().then(build);
+          }
+        }
+      });
+    }
+
+    var unsub=subscribe(container,function(ev){
+      checkAutoDone(ev);
+      if(ev&&ev.structural)build();else syncAll();
+    });
+    build();
+    return {refresh:function(){refresh().then(build);},build:build,destroy:unsub,sync:syncAll};
+  }
+
+  /* Gorgeous centered modal for kernel download progress / gate before playback. */
+  var dlgState=null;
+  function openKernelDialog(opts){
+    opts=opts||{};
+    var mode=opts.mode||"gate";
+    if(dlgState&&dlgState.mask.isConnected){
+      if(mode==="gate"&&dlgState.mode!=="gate"){
+        dlgState.mode="gate";dlgState.onReady=opts.onReady||dlgState.onReady;dlgState.allowWebFallback=!!opts.allowWebFallback;dlgState.onUseWeb=opts.onUseWeb||dlgState.onUseWeb;
+        dlgState.titleEl.textContent="准备播放内核";
+        dlgState.subEl.textContent="首个就绪的内核将自动应用，并自动进入播放页面";
+        dlgState.footMode();
+      }
+      dlgState.refreshNow();
+      document.getElementById("overlay-root").appendChild(dlgState.mask);
+      return dlgState.handle;
+    }
+    var mask=el('<div class="kk-mask" data-no-tip="1"><section class="kk-dialog" role="dialog" aria-modal="true" aria-label="播放内核下载">'+
+      '<header class="kk-head">'+
+        '<div class="kk-head-ico">'+icon('download')+'</div>'+
+        '<div class="kk-head-txt"><div class="kk-kicker">YOUMU NATIVE KERNEL</div><h3 class="kk-title"></h3><p class="kk-sub"></p></div>'+
+        '<button type="button" class="kk-close" aria-label="关闭下载窗口">'+icon('close')+'</button>'+
+      '</header>'+
+      '<div class="kk-summary">'+
+        '<div class="kk-sum-top"><span class="kk-sum-label">内核准备进度</span><span class="kk-sum-pct">0%</span></div>'+
+        '<div class="kk-sum-bar"><i></i></div>'+
+        '<div class="kk-sum-bottom"><span class="kk-sum-ready">正在检测内核状态…</span><span class="kk-sum-speed"></span></div>'+
+      '</div>'+
+      '<div class="kk-list"></div>'+
+      '<footer class="kk-foot"><div class="kk-foot-left"></div><div class="kk-foot-right"></div></footer>'+
+    '</section></div>');
+    var oroot=document.getElementById('overlay-root')||document.body,maxZ=300;Array.from(oroot.children).forEach(function(n){var nz=Number(n.style.zIndex||0);if(nz>maxZ)maxZ=nz;});mask.style.zIndex=String(maxZ+2);oroot.appendChild(mask);
+    var titleEl=mask.querySelector(".kk-title"), subEl=mask.querySelector(".kk-sub");
+    var listEl=mask.querySelector(".kk-list"), footLeft=mask.querySelector(".kk-foot-left"), footRight=mask.querySelector(".kk-foot-right");
+    var rowMap={}, doneOrder=[], closed=false, finishing=false;
+    var stObj={mode:mode,onReady:opts.onReady,onUseWeb:opts.onUseWeb,allowWebFallback:!!opts.allowWebFallback,mask:mask,titleEl:titleEl,subEl:subEl};
+
+    function paintStatic(){
+      stObj.titleEl.textContent=stObj.mode==="gate"?"准备播放内核":"播放内核下载管理";
+      stObj.subEl.textContent=stObj.mode==="gate"?"正在为您准备原生解码内核，首个就绪的内核将自动应用并进入播放":"实时查看下载进度与速度，支持暂停、继续、取消或下载全部内核";
+      paintFoot();
+    }
+    function mkBtn(cls,label,fn){var b=el('<button type="button" class="kk-btn '+cls+'">'+label+'</button>');b.onclick=function(e){e.stopPropagation();fn();};return b;}
+    function paintFoot(){
+      footLeft.replaceChildren();footRight.replaceChildren();
+      var addB=mkBtn("kk-btn-ghost",icon('plus')+'<span>添加外部内核</span>',function(){
+        openAddExternalMenu(function(){refresh().then(function(){paintList(true);paintSummary();});});
+      });
+      footLeft.appendChild(addB);
+      if(stObj.allowWebFallback&&stObj.onUseWeb){
+        footLeft.appendChild(mkBtn("kk-btn-text","临时使用网页兼容播放",function(){closeDialog("web");stObj.onUseWeb();}));
+      }
+      if(stObj.mode==="manage"){
+        footRight.appendChild(mkBtn("kk-btn-ghost","下载缺失内核",function(){startMissingAll().then(function(){refresh().then(function(){paintList(true);paintSummary();});});}));
+        footRight.appendChild(mkBtn("kk-btn-primary","完成",function(){closeDialog("ok");}));
+      }else{
+        footRight.appendChild(mkBtn("kk-btn-ghost","后台继续下载",function(){closeDialog("bg");}));
+      }
+    }
+    stObj.footMode=paintFoot;
+
+    function rowCtlKey(k,t){
+      return (isKernelReady(k)?"ready":t.status)+"|"+(WindowsKernel.selection()===k.id?1:0);
+    }
+    function fillRow(k, t){
+      var id=k.id, refs=rowMap[id];
+      if(!refs){
+        var row=el('<div class="kk-item" data-kid="'+esc(id)+'"></div>');
+        var tone=k.external?"kc-tone-d":(TONES[id]||"kc-tone-a");
+        var ava=el('<div class="kk-ava '+tone+'">'+(k.external?"EX":(MONO[id]||"KC"))+'</div>');
+        var info=el('<div class="kk-info">'+
+          '<div class="kk-name-row"><strong class="kk-name"></strong><span class="kk-ver"></span><span class="kk-badge"></span></div>'+
+          '<div class="kk-desc"></div>'+
+          '<div class="kk-bar-wrap"><div class="kk-bar"><i></i></div><div class="kk-stats"><span class="kk-pct">0%</span><span class="kk-bytes"></span><span class="kk-speed"></span></div></div>'+
+        '</div>');
+        var ctrl=el('<div class="kk-ctrl"></div>');
+        info.querySelector(".kk-name").textContent=shortName(k);
+        info.querySelector(".kk-ver").textContent=verText(k);
+        row.appendChild(ava);row.appendChild(info);row.appendChild(ctrl);
+        refs={row:row,ava:ava,nameEl:info.querySelector(".kk-name"),verEl:info.querySelector(".kk-ver"),badgeEl:info.querySelector(".kk-badge"),descEl:info.querySelector(".kk-desc"),barWrap:info.querySelector(".kk-bar-wrap"),barEl:info.querySelector(".kk-bar"),fillEl:info.querySelector(".kk-bar > i"),pctEl:info.querySelector(".kk-pct"),bytesEl:info.querySelector(".kk-bytes"),speedEl:info.querySelector(".kk-speed"),ctrl:ctrl};
+        rowMap[id]=refs;
+      }
+      var ready=isKernelReady(k), pct=t.total>0?Math.min(100,Math.round((Number(t.bytes)||0)/Number(t.total)*100)):((t.status==='done'||ready)?100:0);
+      var badge=badgeInfo(k,t);
+      refs.badgeEl.className="kk-badge "+badge.cls;refs.badgeEl.textContent=badge.txt;
+      refs.descEl.textContent=subLineFor(k,t);
+      refs.pctEl.textContent=t.status==='extracting'?'解压中':(t.status==='connecting'?'连接中':pct+'%');
+      refs.bytesEl.textContent=(t.bytes?fmtBytes(t.bytes):'0 MB')+(t.total?' / '+fmtBytes(t.total):(k.sizeBytes?' / '+fmtBytes(k.sizeBytes):''));
+      refs.speedEl.textContent=t.status==='downloading'?fmtSpeed(t.speed):(t.status==='extracting'?'正在解压':(ready?'已安装就绪':''));
+      refs.fillEl.style.width=(t.status==='extracting'?100:pct)+'%';
+      refs.barEl.classList.toggle("indeterminate",t.status==='extracting');
+      refs.barWrap.classList.toggle("is-dim",!ready&&t.status==='idle');
+      var ck=rowCtlKey(k,t);
+      if(refs.ctlKey!==ck){
+        refs.ctlKey=ck;
+        refs.ctrl.replaceChildren();
+        if(ready){
+          if(WindowsKernel.selection()===id)refs.ctrl.appendChild(el('<span class="kk-cur-tag">'+icon('check')+'<span>当前内核</span></span>'));
+          else refs.ctrl.appendChild(el('<span class="kk-ready-tag">'+icon('check')+'<span>已就绪</span></span>'));
+        }else if(isActiveStatus(t.status)){
+          refs.ctrl.appendChild(mkBtn("kk-mini-btn","暂停",function(){pause(id).catch(function(e){toast(e.message);});}));
+          refs.ctrl.appendChild(mkBtn("kk-mini-btn kk-btn-danger-ghost","取消",function(){cancel(id).catch(function(){});}));
+        }else if(t.status==='paused'){
+          refs.ctrl.appendChild(mkBtn("kk-mini-btn kk-btn-primary-soft","继续",function(){resume(id).catch(function(e){toast(e.message);});}));
+          refs.ctrl.appendChild(mkBtn("kk-mini-btn kk-btn-danger-ghost","取消",function(){cancel(id).catch(function(){});}));
+        }else{
+          refs.ctrl.appendChild(mkBtn("kk-dl-btn",icon('download')+'<span>'+(t.status==='error'?'重试':'下载')+'</span>',function(){
+            curAutoSafeStart(id);
+          }));
+        }
+      }
+    }
+    function ctlSanitize(c){return c;}
+    function curAutoSafeStart(id){start(id).then(function(r){if(r&&r.error)toast(r.error);}).catch(function(e){toast(e.message||"下载失败");});}
+
+    function orderedModalIds(){
+      var ex=engines.filter(function(k){return k.external;}).map(function(k){return k.id;});
+      return BOOT_IDS.concat(ex);
+    }
+    function paintList(rebuild){
+      if(rebuild)rowMap={};
+      listEl.replaceChildren();
+      orderedModalIds().forEach(function(id){
+        var k=kernelOf(id)||{id:id,name:id==='libvlc'?'libVLC':id==='mpv'?'MPV':'VLC',downloaded:false};
+        fillRow(k,taskOf(id));
+        listEl.appendChild(rowMap[id].row);
+      });
+    }
+    function paintSummary(){
+      var ready=readyNativeIds();
+      var sumPct=0, sumSpd=0;
+      BOOT_IDS.forEach(function(id){
+        var k=kernelOf(id),t=taskOf(id);
+        if(isKernelReady(k))sumPct+=100;
+        else if(t.total>0)sumPct+=Math.min(100,(Number(t.bytes)||0)/Number(t.total)*100);
+        if(t.status==='downloading')sumSpd+=Number(t.speed)||0;
+      });
+      var avg=Math.round(sumPct/BOOT_IDS.length);
+      mask.querySelector(".kk-sum-pct").textContent=avg+"%";
+      mask.querySelector(".kk-sum-bar > i").style.width=avg+"%";
+      mask.querySelector(".kk-sum-ready").textContent="已就绪 "+ready.length+" / "+BOOT_IDS.length+" 个内核"+(ready.length?"（当前："+(((kernelOf(WindowsKernel.selection())||{}).name)||WindowsKernel.selection())+"）":"");
+      mask.querySelector(".kk-sum-speed").textContent=sumSpd>0?("合计速度 "+fmtSpeed(sumSpd)):(ready.length===BOOT_IDS.length?"全部内核已就绪":"");
+    }
+
+    function checkGateReady(){
+      if(finishing||closed||stObj.mode!=="gate")return;
+      var rn=readyNativeIds();
+      if(!rn.length)return;
+      var inOrder=doneOrder.filter(function(id){return BOOT_IDS.indexOf(id)!==-1&&rn.indexOf(id)!==-1;});
+      var pick=inOrder.length?inOrder[0]:(!anyActive()?rn[0]:null);
+      if(!pick)return;
+      finishing=true;
+      applyKernel(pick);
+      stObj.titleEl.textContent="内核已就绪，正在进入播放";
+      stObj.subEl.textContent="已自动选择「"+(((kernelOf(pick)||{}).name)||pick)+"」原生内核播放";
+      var b=mask.querySelector(".kk-head-ico");if(b)b.classList.add("is-success");
+      refresh().then(paintList.bind(null,false));paintList(true);paintSummary();
+      setTimeout(function(){
+        if(closed)return;
+        closeDialog("ready");
+        if(stObj.onReady){try{stObj.onReady(pick);}catch(e){toast(e.message||"启动播放失败");}}
+      },420);
+    }
+
+    var refreshTimer=0, lastRefreshAt=0;
+    function refreshEnginesSoon(force){
+      if(!force&&Date.now()-lastRefreshAt<1400)return;
+      lastRefreshAt=Date.now();
+      refresh().then(function(){if(!closed){paintList(false);paintSummary();checkGateReady();}});
+    }
+    stObj.refreshNow=function(){refreshEnginesSoon(true);};
+
+    var unsub=subscribe(mask,function(ev){
+      if(closed)return;
+      if(ev&&Array.isArray(ev.doneIds))ev.doneIds.forEach(function(id){if(doneOrder.indexOf(id)<0)doneOrder.push(id);});
+      paintList(false);paintSummary();
+      if(ev&&ev.structural)refreshEnginesSoon(true);else refreshEnginesSoon(false);
+      checkGateReady();
+    });
+    refreshTimer=setInterval(function(){if(!closed){refreshEnginesSoon(true);}},1500);
+
+    function closeDialog(reason){
+      if(closed)return false;
+      closed=true;clearInterval(refreshTimer);
+      unsub();
+      mask.remove();
+      Overlays=Overlays.filter(function(f){return f!==closeFn;});
+      if(dlgState===stObj)dlgState=null;
+      return true;
+    }
+    var closeFn=function(){closeDialog("back");return true;};
+    Overlays.push(closeFn);
+    mask.querySelector(".kk-close").onclick=function(){closeDialog("close");};
+    mask.addEventListener("click",function(e){if(e.target===mask)closeDialog("mask");});
+
+    // Ensure global first-completed auto-apply monitor is active too (keeps applying if user closes dialog early).
+    startBootMonitor();
+    paintStatic();paintList(true);paintSummary();
+    refresh().then(function(){if(!closed){paintList(true);paintSummary();checkGateReady();}});
+    // Kick off missing downloads automatically in gate mode.
+    if(stObj.mode==="gate")startMissingAll().then(function(){if(!closed){paintList(false);paintSummary();}});
+
+    dlgState=stObj;
+    stObj.handle={mask:mask,close:function(){closeDialog("api");}};
+    return stObj.handle;
+  }
+
+  return {
+    JSON_URL:JSON_URL,fmtBytes:fmtBytes,fmtSpeed:fmtSpeed,
+    tasks:function(){return tasks;},engines:function(){return engines;},
+    refresh:refresh,refreshRemote:refreshRemote,ingestEngines:ingestEngines,subscribe:subscribe,
+    start:start,pause:pause,resume:resume,cancel:cancel,
+    readyNativeIds:readyNativeIds,applyKernel:applyKernel,ensureSelectedReady:ensureSelectedReady,
+    checkReady:checkReady,startMissingAll:startMissingAll,bootAutoDownload:bootAutoDownload,
+    openKernelDialog:openKernelDialog,
+    addExternalPick:addExternalPick,addExternalPath:addExternalPath,removeExternal:removeExternal,deleteKernel:deleteKernel,
+    openAddExternalMenu:openAddExternalMenu,renderListInto:renderListInto
+  };
+})();
+
+
+function windowsKernelPanel(onChange, panelOpts){
+  panelOpts=panelOpts||{};
+  var body=el('<div class="kernel-panel win-native-panel" data-no-tip="1">'+
+    '<div class="kernel-hero kc-panel-hero"><div class="kc-hero-txt"><span class="kernel-kicker">NATIVE CANVAS ENGINE</span><h3>原生播放内核</h3><p>画面绘制在底层画布上，弹幕、控制栏与弹窗均位于其上层，不会被遮挡。</p></div><div class="kc-hero-actions"><button type="button" class="kc-head-pill kc-add-ext">'+icon('plus')+'<span>外部内核</span></button><button type="button" class="kc-icon-pill kc-panel-refresh" aria-label="刷新内核状态" title="刷新内核状态">'+icon('refresh')+'</button></div></div>'+
+    '<div class="kc-quick-bar"><span class="kc-quick-hint">点击卡片或「使用」切换内核</span><button type="button" class="kc-link-btn kc-open-tasks">下载任务管理</button></div>'+
+    '<div class="kernel-list kc-container"></div>'+
+    '<div class="ps-section kernel-decoder-box"><div class="ps-label">解码方式 <span class="kernel-inline-hint">切换后立即在当前进度生效</span></div><div class="chips kernel-decoder-chips"></div></div>'+
+    '<div class="kernel-footer-actions"><button type="button" class="btn btn-block kernel-use-web">临时使用 WebView2 兼容模式</button></div></div>');
+  var listHost=body.querySelector(".kc-container"), webBtn=body.querySelector(".kernel-use-web");
+
+  function renderDecoders(){
+    var cur=Settings.get("decoderMode","auto"),box=body.querySelector(".kernel-decoder-chips");box.replaceChildren();
+    [["auto","自动"],["hardware","硬件解码"],["software","软件解码"]].forEach(function(o){
+      var c=el('<button type="button" class="chip'+(cur===o[0]?" active":"")+'">'+o[1]+'</button>');
+      c.onclick=function(){
+        Settings.set("decoderMode",o[0]);renderDecoders();
+        if(window.Player&&Player.active&&Player.st&&!Player.st.destroyed&&typeof Player.st.reloadWindowsKernel==="function"){Player.st.reloadWindowsKernel();}
+        toast("解码方式已切换为「"+o[1]+"」");
+      };
+      box.appendChild(c);
+    });
+  }
+  function syncWebBtn(){
+    var cur=WindowsKernel.selection();
+    webBtn.classList.toggle("active-mode",cur==="web");
+    webBtn.textContent=cur==="web"?"当前：WebView2 兼容模式（点击切回原生内核）":"临时使用 WebView2 兼容模式";
+  }
+  var ctrl=KernelCenter.renderListInto(listHost,{
+    context:"panel",
+    onSelect:function(id){
+      syncWebBtn();
+      if(onChange){onChange(id);}
+      else if(window.Player&&Player.active&&Player.st&&!Player.st.destroyed&&typeof Player.st.reloadWindowsKernel==="function"){Player.st.reloadWindowsKernel();}
+    },
+    onDownloaded:function(id){
+      if(onChange){onChange(id);}
+      else if(window.Player&&Player.active&&Player.st&&!Player.st.destroyed&&typeof Player.st.reloadWindowsKernel==="function"){Player.st.reloadWindowsKernel();}
+    }
+  });
+  body.querySelector(".kc-add-ext").onclick=function(e){e.stopPropagation();KernelCenter.openAddExternalMenu(function(){ctrl.refresh();});};
+  body.querySelector(".kc-panel-refresh").onclick=function(e){
+    e.stopPropagation();
+    KernelCenter.refresh().then(function(){ctrl.refresh();syncWebBtn();toast("内核状态已刷新",1200);});
+  };
+  body.querySelector(".kc-open-tasks").onclick=function(e){e.stopPropagation();KernelCenter.openKernelDialog({mode:"manage"});};
+  webBtn.onclick=function(){
+    var cur=WindowsKernel.selection(),next=cur==="web"?"libvlc":"web";
+    Settings.set("windowsKernel",next);Settings.data.windowsKernel=next;
+    syncWebBtn();ctrl.build();
+    if(onChange)onChange(next);
+    else if(window.Player&&Player.active&&Player.st&&!Player.st.destroyed&&typeof Player.st.reloadWindowsKernel==="function")Player.st.reloadWindowsKernel();
+    toast(next==="web"?"已临时使用 WebView2 兼容播放":"已恢复原生画布内核");
+  };
+  renderDecoders();syncWebBtn();
+  body._kcRefresh=function(){if(!body.isConnected)return;KernelCenter.refresh().then(function(){if(body.isConnected){ctrl.build();syncWebBtn();}});};
+  KernelCenter.refresh().then(function(){if(body.isConnected)ctrl.build();});
+  return body;
 }
 
 function skipSettingKey(source,drama,kind){drama=drama||{};var id=String(drama.sourceId||drama.id||drama.title||drama.name||"");if(id.startsWith(source+":"))id=id.slice(source.length+1);return "skip-v7:"+encodeURIComponent(String(source))+":"+encodeURIComponent(id)+":"+kind;}
 function skipSettingValue(source,drama,kind){var per=Settings.get(skipSettingKey(source,drama,kind),null);if(per==null&&drama.id&&String(drama.id).startsWith(source+":"))per=Settings.get("skip:"+drama.id+":"+kind,null);if(per==null)per=Settings.get("skipDefaultV2:"+kind,0);return Math.max(0,Math.min(180,Number(per)||0));}
+
+/* Persist uncaught WebView errors into the host log folder (Android / Windows 软件日志). */
+(function(){
+  var sent=0,lastAt=0,recent={};
+  function record(scope,message,extra){
+    try{
+      if(!App.ready||!App.info||(App.platform!=="android"&&App.platform!=="windows"))return;
+      var now=Date.now();if(sent>=40||now-lastAt<150)return;var key=String(message||"").slice(0,120);if(recent[key]&&now-recent[key]<4000)return;recent[key]=now;sent++;lastAt=now;
+      var page=Router.current&&Router.current.page||"";var text="[JS "+scope+(page?" @ "+page:"")+"] "+(String(message||"Unknown error").slice(0,900))+(extra?"\n"+String(extra).slice(0,5000):"");
+      call("logs.append",{file:"app.log",text:text}).catch(function(){});
+    }catch(_){}
+  }
+  window.addEventListener("error",function(ev){
+    try{if(ev&&ev.target&&ev.target!==window&&ev.target.tagName)return;var msg=ev&&ev.message?ev.message:"Script error";var where=ev&&ev.filename?" ("+String(ev.filename).split("/").pop()+":"+ev.lineno+":"+ev.colno+")":"";record("error",msg+where,ev&&ev.error&&ev.error.stack);}catch(_){}
+  },true);
+  window.addEventListener("unhandledrejection",function(ev){
+    try{var r=ev&&ev.reason;var msg=r&&r.message?r.message:String(r||"Unhandled rejection");record("promise",msg,r&&r.stack);}catch(_){}
+  });
+})();
+
+/* r30 shared helpers: virtual list, volume-key page turn, custom-drawn color palette */
+(function () {
+  if (window.YMVirtualList) return;
+
+  var YMVirtualList = {
+    mount: function (box, opts) {
+      if (!box || !opts) return null;
+      if (box.__ymVl && box.__ymVl.destroy) { try { box.__ymVl.destroy(); } catch (_) {} }
+      box.innerHTML = "";
+      box.style.position = box.style.position || "relative";
+      var spacer = document.createElement("div");
+      spacer.className = "ymv-spacer";
+      spacer.style.cssText = "position:relative;width:100%;box-sizing:border-box;overflow:visible";
+      box.appendChild(spacer);
+
+      var pool = [], count = Math.max(0, opts.count || 0), raf = 0, dead = false;
+      var state = { box: box, spacer: spacer, count: count, pool: pool, refresh: refresh, destroy: destroy, scrollToIndex: scrollToIndex };
+
+      function ensurePool(n) {
+        while (pool.length < n) {
+          var slot = document.createElement("div");
+          slot.className = "ymv-slot";
+          slot.style.cssText = "position:absolute;left:0;right:0;box-sizing:border-box;display:none";
+          slot.__child = opts.createItem(slot);
+          if (slot.__child) slot.appendChild(slot.__child);
+          slot.__idx = -1;
+          spacer.appendChild(slot);
+          pool.push(slot);
+        }
+      }
+
+      function refresh(force) {
+        if (dead) return;
+        var rh = opts.rowHeight || 50;
+        var vh = box.clientHeight || parseInt(opts.viewportFallback || "480", 10) || 480;
+        var st = Math.max(0, box.scrollTop || 0);
+        var ov = opts.overscan != null ? opts.overscan : 5;
+        var start = Math.max(0, Math.floor(st / rh) - ov);
+        var end = Math.min(count, Math.ceil((st + vh) / rh) + ov);
+        var need = Math.max(0, end - start);
+        spacer.style.height = (count * rh) + "px";
+        ensurePool(need);
+        for (var k = 0; k < pool.length; k++) {
+          var slot = pool[k];
+          if (k >= need) { slot.style.display = "none"; slot.__idx = -1; continue; }
+          var idx = start + k;
+          slot.style.display = "block";
+          slot.style.top = (idx * rh) + "px";
+          slot.style.height = rh + "px";
+          if (force || slot.__idx !== idx) {
+            slot.__idx = idx;
+            opts.renderItem(idx, slot.__child, slot);
+          }
+        }
+      }
+
+      function onScroll() {
+        if (raf || dead) return;
+        raf = requestAnimationFrame(function () { raf = 0; refresh(false); });
+      }
+      function destroy() {
+        dead = true;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        box.removeEventListener("scroll", onScroll);
+        box.__ymVl = null;
+      }
+      function scrollToIndex(i, align) {
+        var rh = opts.rowHeight || 50;
+        i = Math.max(0, Math.min(count - 1, i));
+        var vh = box.clientHeight || 480;
+        var target = i * rh;
+        if (align === "center") target -= vh / 2 - rh / 2;
+        else if (align === "nearest") {
+          if (target < box.scrollTop) {} else if (target + rh > box.scrollTop + vh) target = target + rh - vh;
+          else return;
+        }
+        box.scrollTop = Math.max(0, target);
+        refresh(true);
+      }
+
+      box.addEventListener("scroll", onScroll, { passive: true });
+      box.__ymVl = state;
+      refresh(true);
+      return state;
+    },
+    unmount: function (box) { if (box && box.__ymVl) box.__ymVl.destroy(); }
+  };
+  window.YMVirtualList = YMVirtualList;
+
+  var VF = {
+    on: false,
+    handler: null,
+    _bound: false,
+    _bind: function () {
+      if (VF._bound) return;
+      VF._bound = true;
+      window.addEventListener("ym-volkey", function (e) {
+        if (!VF.on || !VF.handler) return;
+        if (document.querySelector(".ymcp-mask, #overlay-root .sheet.open, .sheet-mask.open ~ .sheet")) return;
+        var dir = e && e.detail && e.detail.dir;
+        try { VF.handler(dir === "up" ? "up" : "down"); } catch (_) {}
+      });
+    },
+    set: function (on, handler) {
+      if (handler) VF.handler = handler;
+      VF.on = !!on && typeof VF.handler === "function";
+      VF._bind();
+      try {
+        if (typeof call === "function") call("device.volumeKeys", { on: VF.on }).catch(function () {});
+      } catch (_) {}
+      return VF.on;
+    },
+    off: function () { VF.on = false; try { if (typeof call === "function") call("device.volumeKeys", { on: false }).catch(function () {}); } catch (_) {} }
+  };
+  window.YMVolumeFlip = VF;
+
+  function hexToRgb(hex) {
+    var h = String(hex || "").replace("#", "").trim();
+    if (h.length === 3) h = h.charAt(0)+h.charAt(0)+h.charAt(1)+h.charAt(1)+h.charAt(2)+h.charAt(2);
+    if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+    return { r: parseInt(h.substr(0,2),16), g: parseInt(h.substr(2,2),16), b: parseInt(h.substr(4,2),16) };
+  }
+  function rgbToHex(r, g, b) {
+    function c(n){ n=Math.max(0,Math.min(255,Math.round(n))); var s=n.toString(16); return s.length<2?"0"+s:s; }
+    return ("#" + c(r) + c(g) + c(b)).toLowerCase();
+  }
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(1, s)); v = Math.max(0, Math.min(1, v));
+    var c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c, r=0, g=0, b=0;
+    if (h < 60) { r=c; g=x; } else if (h < 120) { r=x; g=c; } else if (h < 180) { g=c; b=x; }
+    else if (h < 240) { g=x; b=c; } else if (h < 300) { r=x; b=c; } else { r=c; b=x; }
+    return { r: (r+m)*255, g: (g+m)*255, b: (b+m)*255 };
+  }
+  function rgbToHsv(r, g, b) {
+    r/=255; g/=255; b/=255;
+    var mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, h=0, s=mx===0?0:d/mx, v=mx;
+    if (d) {
+      if (mx===r) h=((g-b)/d)%6; else if (mx===g) h=(b-r)/d+2; else h=(r-g)/d+4;
+      h*=60; if (h<0) h+=360;
+    }
+    return { h: h, s: s, v: v };
+  }
+
+  window.YMColorPalette = {
+    open: function (initialHex, onOk, onLive) {
+      var old = document.getElementById("ymcp-mask-root"); if (old && old.__close) { old.__close(false); }
+      var orig = hexToRgb(initialHex) ? String(initialHex).toLowerCase() : "#f7efdc";
+      var hsv = rgbToHsv.apply(null, (function(){ var c = hexToRgb(orig); return [c.r, c.g, c.b]; })());
+      var done = false, closed = false;
+
+      var mask = document.createElement("div");
+      mask.className = "ymcp-mask";
+      mask.id = "ymcp-mask-root";
+      mask.style.zIndex = "2147481500";
+      mask.innerHTML =
+        '<div class="ymcp-card" id="ymcp-sheet" role="dialog" aria-label="自定义阅读背景">' +
+          '<div class="ymcp-head"><span>自定义阅读背景</span><button type="button" class="ymcp-x" aria-label="关闭">✕</button></div>' +
+          '<div class="ymcp-stage-wrap">' +
+            '<canvas class="ymcp-canvas" width="248" height="248"></canvas>' +
+            '<div class="ymcp-side">' +
+              '<div class="ymcp-prev" title="当前选择的颜色"></div>' +
+              '<label class="ymcp-lab">Hex 色值</label>' +
+              '<input type="text" class="ymcp-hex" maxlength="7" spellcheck="false" placeholder="#f7efdc">' +
+              '<div class="ymcp-rgb"></div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="ymcp-preset-t">常用阅读护眼色</div>' +
+          '<div class="ymcp-presets"></div>' +
+          '<div class="ymcp-btns"><button type="button" class="btn ymcp-cancel">取消</button><button type="button" class="btn btn-primary ymcp-ok">确定</button></div>' +
+        '</div>';
+      document.body.appendChild(mask);
+
+      var canvas = mask.querySelector(".ymcp-canvas"), ctx = canvas.getContext("2d");
+      var dpr = Math.min(window.devicePixelRatio || 1, 2.5), S = 248;
+      canvas.width = Math.round(S * dpr); canvas.height = Math.round(S * dpr);
+      var prev = mask.querySelector(".ymcp-prev"), hexIn = mask.querySelector(".ymcp-hex"), rgbLab = mask.querySelector(".ymcp-rgb");
+
+      function curHex() { var c = hsvToRgb(hsv.h, hsv.s, hsv.v); return rgbToHex(c.r, c.g, c.b); }
+
+      function draw() {
+        ctx.save(); ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, S, S);
+        var cx = S/2, cy = S/2, R1 = 121, R2 = 103;
+        // Hue ring (custom drawn color wheel)
+        for (var deg = 0; deg < 360; deg += 1) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, R1, (deg-0.8)*Math.PI/180, (deg+1.2)*Math.PI/180);
+          ctx.closePath();
+          ctx.fillStyle = "hsl(" + deg + ",95%,55%)";
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath(); ctx.arc(cx, cy, R2, 0, Math.PI*2); ctx.fill();
+        ctx.globalCompositeOperation = "source-over";
+        // White ring cutout border
+        ctx.strokeStyle = "rgba(0,0,0,0.06)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(cx, cy, R1, 0, Math.PI*2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, R2, 0, Math.PI*2); ctx.stroke();
+
+        // Inner SV square: 128 x 128 inside radius 103 (diag half = 90.5 < 103)
+        var bx = cx - 64, by = cy - 64, bs = 128;
+        var pure = hsvToRgb(hsv.h, 1, 1);
+        var g1 = ctx.createLinearGradient(bx, 0, bx+bs, 0);
+        g1.addColorStop(0, "#ffffff"); g1.addColorStop(1, rgbToHex(pure.r, pure.g, pure.b));
+        ctx.fillStyle = g1; ctx.fillRect(bx, by, bs, bs);
+        var g2 = ctx.createLinearGradient(0, by, 0, by+bs);
+        g2.addColorStop(0, "rgba(0,0,0,0)"); g2.addColorStop(1, "rgba(0,0,0,1)");
+        ctx.fillStyle = g2; ctx.fillRect(bx, by, bs, bs);
+        ctx.strokeStyle = "rgba(0,0,0,0.12)"; ctx.strokeRect(bx+0.5, by+0.5, bs-1, bs-1);
+
+        // SV cursor ring
+        var sx = bx + hsv.s * bs, sy = by + (1 - hsv.v) * bs;
+        ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI*2);
+        ctx.strokeStyle = hsv.v > 0.55 && hsv.s < 0.5 ? "#222" : "#fff"; ctx.lineWidth = 3; ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx, sy, 8, 0, Math.PI*2);
+        ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 1; ctx.stroke();
+
+        // Hue indicator on ring
+        var ang = hsv.h * Math.PI / 180, hr = (R1 + R2) / 2;
+        var hx = cx + Math.cos(ang) * hr, hy = cy + Math.sin(ang) * hr;
+        ctx.beginPath(); ctx.arc(hx, hy, 9, 0, Math.PI*2); ctx.fillStyle = "#fff"; ctx.fill();
+        ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, Math.PI*2); ctx.fillStyle = "hsl(" + hsv.h + ",95%,50%)"; ctx.fill();
+        ctx.restore();
+
+        var hxs = curHex();
+        prev.style.background = hxs;
+        if (document.activeElement !== hexIn) hexIn.value = hxs;
+        var c = hsvToRgb(hsv.h, hsv.s, hsv.v);
+        rgbLab.textContent = "RGB " + Math.round(c.r) + ", " + Math.round(c.g) + ", " + Math.round(c.b);
+      }
+
+      var presets = ["#f7efdc", "#cce8cf", "#f5f2e8", "#dcebf7", "#fbe4e6", "#efe7dc", "#e5e8ef", "#26272b"];
+      var pw = mask.querySelector(".ymcp-presets");
+      presets.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "ymcp-pre"; b.style.background = p; b.setAttribute("data-color", p); b.title = p;
+        b.onclick = function () { var c = hexToRgb(p); var nv = rgbToHsv(c.r,c.g,c.b); hsv.h=nv.h; hsv.s=nv.s; hsv.v=nv.v; draw(); if (onLive) { try { onLive(curHex()); } catch(_){} } };
+        pw.appendChild(b);
+      });
+
+      // Pointer hit-testing on wheel & square
+      var dragMode = null;
+      function pointerColor(e) {
+        var r = canvas.getBoundingClientRect();
+        var x = (e.clientX - r.left) * (S / (r.width || S)), y = (e.clientY - r.top) * (S / (r.height || S));
+        var dx = x - S/2, dy = y - S/2, dist = Math.hypot(dx, dy);
+        if (dragMode === "hue" || (dragMode == null && dist >= 99 && dist <= 126)) {
+          hsv.h = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+          return "hue";
+        }
+        if (x >= S/2 - 64 && x <= S/2 + 64 && y >= S/2 - 64 && y <= S/2 + 64) {
+          hsv.s = Math.max(0, Math.min(1, (x - (S/2 - 64)) / 128));
+          hsv.v = Math.max(0, Math.min(1, 1 - (y - (S/2 - 64)) / 128));
+          return "sv";
+        }
+        return null;
+      }
+      canvas.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        dragMode = pointerColor(e) || (Math.hypot(e.clientX - canvas.getBoundingClientRect().left - canvas.getBoundingClientRect().width/2, e.clientY - canvas.getBoundingClientRect().top - canvas.getBoundingClientRect().height/2) > canvas.getBoundingClientRect().width*0.38 ? "hue" : "sv");
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+        draw(); if (onLive) { try { onLive(curHex()); } catch(_){} }
+      });
+      canvas.addEventListener("pointermove", function (e) {
+        if (!dragMode) return;
+        pointerColor(e);
+        draw(); if (onLive) { try { onLive(curHex()); } catch(_){} }
+      });
+      function endDrag() { dragMode = null; }
+      canvas.addEventListener("pointerup", endDrag); canvas.addEventListener("pointercancel", endDrag);
+      hexIn.addEventListener("input", function () {
+        var c = hexToRgb(hexIn.value);
+        if (c) { var nv = rgbToHsv(c.r,c.g,c.b); hsv.h=nv.h; hsv.s=nv.s; hsv.v=nv.v; draw(); hexIn.value = hexIn.value; if (onLive) { try { onLive(curHex()); } catch(_){} } }
+      });
+
+      var ovFn = function () { close(false); };
+      function close(commit) {
+        if (closed) return;
+        closed = true;
+        try { if (typeof Overlays !== "undefined") Overlays = Overlays.filter(function (f) { return f !== ovFn; }); } catch (_) {}
+        mask.remove();
+        setTimeout(function () { try { if (window.TV && window.TV.reconcile) window.TV.reconcile(); } catch (_) {} }, 60);
+        if (commit) { if (onOk) { try { onOk(curHex()); } catch (_) {} } }
+        else if (onLive) { try { onLive(orig); } catch (_) {} }
+      }
+      mask.__close = close;
+      mask.addEventListener("click", function (e) { if (e.target === mask) close(false); });
+      mask.querySelector(".ymcp-x").onclick = function () { close(false); };
+      mask.querySelector(".ymcp-cancel").onclick = function () { close(false); };
+      mask.querySelector(".ymcp-ok").onclick = function () { done = true; close(true); };
+      try { if (typeof Overlays !== "undefined") Overlays.push(ovFn); } catch (_) {}
+      draw();
+      setTimeout(function () { try { window.TV && TV.reconcile && TV.reconcile(); } catch (_) {} }, 60);
+      return { close: close };
+    }
+  };
+})();
+

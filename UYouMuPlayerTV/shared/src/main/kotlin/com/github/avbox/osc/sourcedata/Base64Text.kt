@@ -1,7 +1,6 @@
 package com.github.avbox.osc.sourcedata
 
-import com.umovie.core.Base64
-
+import java.util.Base64
 
 internal fun decodeBase64Url(text: String): ByteArray {
     val padding = (4 - text.length % 4) % 4

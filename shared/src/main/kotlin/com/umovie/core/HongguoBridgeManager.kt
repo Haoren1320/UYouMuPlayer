@@ -72,6 +72,9 @@ class HongguoBridgeManager(
 
     @Volatile private var runningBase = ""
     @Volatile private var lastHealthyAt = 0L
+    @Volatile private var probeHealthyCache = false
+    @Volatile private var probeCacheAt = 0L
+    @Volatile private var probeCacheBusy = false
     @Volatile private var lastHealthyBase = ""
     private val startFlightLock = Any()
     @Volatile private var startFlight: java.util.concurrent.CompletableFuture<String>? = null
@@ -158,11 +161,26 @@ class HongguoBridgeManager(
         val base = currentBaseUrl()
         val custom = effectiveCustomUrl()
         val isLocal = custom.isBlank()
-        val healthy = localHealthProbeStatic(base, if (isLocal) auth().optString("ctrlKey") else effectiveCtrlKey(), 900).let { ok -> if (!ok || !isLocal) ok else runCatching { localHealthJson(base, auth().optString("ctrlKey"), 800)?.optString("version") == SERVER_VERSION }.getOrDefault(false) }
-        if (healthy) {
-            runningBase = base
-            lastHealthyAt = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        if (lastHealthyAt > 0L && now - lastHealthyAt < 30000L) {
+            probeHealthyCache = true
+            probeCacheAt = now
         }
+        if (now - probeCacheAt > 3000L && !probeCacheBusy) {
+            probeCacheBusy = true
+            val probeBase = base
+            val probeKey = if (isLocal) auth().optString("ctrlKey") else effectiveCtrlKey()
+            val probeLocal = isLocal
+            startExecutor.execute {
+                try {
+                    val ok = localHealthProbeStatic(probeBase, probeKey, 700).let { h -> if (!h || !probeLocal) h else runCatching { localHealthJson(probeBase, probeKey, 600)?.optString("version") == SERVER_VERSION }.getOrDefault(false) }
+                    probeHealthyCache = ok
+                    probeCacheAt = System.currentTimeMillis()
+                    if (ok) { runningBase = probeBase; lastHealthyAt = System.currentTimeMillis() }
+                } finally { probeCacheBusy = false }
+            }
+        }
+        val healthy = probeHealthyCache || (runningBase.isNotBlank() && lastHealthyAt > 0L && now - lastHealthyAt < 15000L)
         val port = runCatching { java.net.URI(base).port }.getOrDefault(0)
         val host = runCatching { java.net.URI(base).host }.getOrDefault("127.0.0.1")
         return JSONObject()
@@ -226,11 +244,23 @@ class HongguoBridgeManager(
         emitState()
     }
 
+    private fun isBaseSocketAlive(base: String): Boolean {
+        return try {
+            val u = java.net.URI(base)
+            val host = u.host ?: return false
+            val port = if (u.port > 0) u.port else 80
+            java.net.Socket().use { s ->
+                s.connect(java.net.InetSocketAddress(host, port), 300)
+                true
+            }
+        } catch (_: Throwable) { false }
+    }
+
     fun ensureReady(): String {
         val now = System.currentTimeMillis()
         val hb = lastHealthyBase
         // Warm fast path: verified healthy within 60s -> pure memory return, no global lock, no HTTP probe.
-        if (hb.isNotBlank() && now - lastHealthyAt < 60000L) return hb
+        if (hb.isNotBlank() && now - lastHealthyAt < 60000L && isBaseSocketAlive(hb)) return hb
         val f: java.util.concurrent.CompletableFuture<String>
         synchronized(startFlightLock) {
             val cur = startFlight

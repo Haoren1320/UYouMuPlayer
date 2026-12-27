@@ -1,7 +1,5 @@
 package com.github.avbox.osc.server
 
-import com.umovie.core.Base64
-
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.net.ProxyResponsePolicy
 import com.github.avbox.osc.net.StreamProxy
@@ -22,6 +20,7 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.SocketException
 import java.text.SimpleDateFormat
+import java.util.Base64
 import java.util.Calendar
 import java.util.regex.Pattern
 

@@ -18,10 +18,10 @@ android {
         applicationId = "com.umovie.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 33
+        versionCode = 34
         // Both Android ABIs published by the dependency server; never package a Windows PE.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "1.1.0"
+        versionName = "1.1.1"
     }
 
     compileOptions {
@@ -41,7 +41,9 @@ android {
             "/META-INF/{AL2.0,LGPL2.1}",
             "/META-INF/DEPENDENCIES",
             "/META-INF/INDEX.LIST",
-            "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+            "hongguo-bridge/cache/**",
+            "**/*.bak*"
         )
     }
 
@@ -58,7 +60,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keystorePropsFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }

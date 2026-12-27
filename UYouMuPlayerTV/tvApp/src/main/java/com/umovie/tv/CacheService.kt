@@ -44,12 +44,15 @@ class CacheService:Service(){
         override fun run(){if(core.hasBackgroundWork())handler.postDelayed(this,1500)else{stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}}
     }
     override fun onCreate(){super.onCreate();core=AppCore.get(this)
-        val nm=getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("umovie-cache","视频缓存",NotificationManager.IMPORTANCE_LOW))
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val nm=getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(NotificationChannel("umovie-cache","视频缓存",NotificationManager.IMPORTANCE_LOW))
+        }
     }
     override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int{
         val open=PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification=Notification.Builder(this,"umovie-cache").setContentTitle("优幕 视频缓存").setContentText("正在后台下载或传输剧集").setSmallIcon(android.R.drawable.stat_sys_download).setContentIntent(open).setOngoing(true).build()
+        val nBuilder = if (android.os.Build.VERSION.SDK_INT >= 26) Notification.Builder(this,"umovie-cache") else Notification.Builder(this)
+        val notification=nBuilder.setContentTitle("优幕 视频缓存").setContentText("正在后台下载或传输剧集").setSmallIcon(android.R.drawable.stat_sys_download).setContentIntent(open).setOngoing(true).build()
         startForeground(105,notification);handler.removeCallbacks(tick);handler.post(tick);return START_NOT_STICKY
     }
     override fun onTimeout(startId:Int,fgsType:Int){core.downloads.pauseActive();stopForeground(STOP_FOREGROUND_REMOVE);stopSelf()}

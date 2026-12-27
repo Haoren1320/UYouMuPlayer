@@ -13,6 +13,7 @@ import org.mozilla.javascript.Undefined
 import org.mozilla.javascript.Wrapper
 import java.io.File
 import java.net.URLDecoder
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 

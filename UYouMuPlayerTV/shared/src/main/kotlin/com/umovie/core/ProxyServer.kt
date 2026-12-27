@@ -9,6 +9,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
+import java.util.Base64
 import java.util.concurrent.Executors
 
 class ProxyServer(private val androidPosterCompat: Boolean = false) {
@@ -243,7 +244,7 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
                 if(a.isEmpty()){start=(size-(b.toLongOrNull()?:0)).coerceAtLeast(0)}else{start=a.toLongOrNull()?:size;if(b.isNotEmpty())end=minOf(end,b.toLongOrNull()?:-1)}
                 if(start<0||start>end||start>=size){out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$size\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray());out.flush();return};partial=true
             }
-            val len=(end-start+1).coerceAtLeast(0);val type=when(name.substringAfterLast('.')){"m3u8"->"application/vnd.apple.mpegurl";"ts"->"video/mp2t";"bin"->"application/octet-stream";"jpg"->"image/jpeg";"png"->"image/png";"webp"->"image/webp";"gif"->"image/gif";else->"video/mp4"}
+            val len=(end-start+1).coerceAtLeast(0);val type=when(name.substringAfterLast('.')){"m3u8"->"application/vnd.apple.mpegurl";"ts"->"video/mp2t";"bin"->"application/octet-stream";"aac"->"audio/aac";"jpg"->"image/jpeg";"png"->"image/png";"webp"->"image/webp";"gif"->"image/gif";else->"video/mp4"}
             val cacheControl=if(name.endsWith(".m3u8")) "no-store" else "private, max-age=60"
             val h=StringBuilder(if(partial)"HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n").append("Content-Type: $type\r\nContent-Length: $len\r\nAccept-Ranges: bytes\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\nCache-Control: $cacheControl\r\nConnection: close\r\n")
             if(partial)h.append("Content-Range: bytes $start-$end/$size\r\n");out.write(h.append("\r\n").toString().toByteArray())
@@ -303,6 +304,26 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
                 val finalUrl = resp.request.url.toString()
                 var contentType = resp.header("Content-Type") ?: guessType(finalUrl)
                 if (params["img"] == "1" && contentType.startsWith("application/octet-stream")) contentType = guessType(finalUrl)
+                if (params["img"] != "1" && (contentType.isBlank() || contentType.contains("octet-stream", true))) {
+                    val extGuess = guessType(finalUrl.substringBefore('?'))
+                    contentType = when {
+                        extGuess != contentType && extGuess.contains("video", true) -> extGuess
+                        finalUrl.substringBefore('?').endsWith(".mkv", true) -> "video/x-matroska"
+                        finalUrl.substringBefore('?').endsWith(".flv", true) -> "video/x-flv"
+                        else -> contentType
+                    }
+                }
+                if (params["img"] != "1" && resp.isSuccessful && method == "GET") {
+                    val headBytes = runCatching { resp.peekBody(16).bytes() }.getOrNull()
+                    if (headBytes != null && headBytes.size >= 3) {
+                        val b0 = headBytes[0].toInt() and 0xFF
+                        val b1 = headBytes[1].toInt() and 0xFF
+                        val b2 = headBytes[2].toInt() and 0xFF
+                        val b3 = if (headBytes.size > 3) headBytes[3].toInt() and 0xFF else 0
+                        if (b0 == 0x1A && b1 == 0x45 && b2 == 0xDF && b3 == 0xA3) contentType = "video/x-matroska"
+                        else if (b0 == 0x46 && b1 == 0x4C && b2 == 0x56) contentType = "video/x-flv"
+                    }
+                }
                 if (androidPosterCompat && params["img"] == "1" && resp.isSuccessful && method == "GET") {
                     // Windows streams the real body even when the CDN omits/mislabels the MIME type.
                     // Android WebView is less forgiving, so advertise the detected image MIME.
@@ -359,6 +380,7 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
                         if (n < 0) break
                         meter.add(params["meter"],n)
                         out.write(buf, 0, n)
+                        out.flush()
                     }
                 }
                 out.flush()

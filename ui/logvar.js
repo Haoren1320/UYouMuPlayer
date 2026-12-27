@@ -53,6 +53,27 @@ var LogVar = (function(){
         '<div class="lv-actions"><button type="button" class="btn btn-primary lv-download">'+icon("download")+'<span>在线下载</span></button><button type="button" class="btn lv-reinstall" hidden>'+icon("refresh")+'<span>重新安装 / 更新</span></button><button type="button" class="btn lv-cancel" hidden>取消下载</button><button type="button" class="btn btn-primary lv-start" hidden>'+icon("play")+'<span>启动服务</span></button><button type="button" class="btn lv-stop" hidden>停止服务</button><button type="button" class="btn icon-btn lv-refresh" title="重新检测" aria-label="重新检测本地环境">'+icon("refresh")+'</button></div>'+
         '<div class="lv-runtime-foot"><span class="lv-node"></span><button type="button" class="lv-diag-link lv-diagnostic">复制诊断</button></div>'+
       '</section>'+
+      '<section class="lv-card lv-import-card">'+
+        '<div class="lv-runtime-head"><div class="lv-runtime-title"><span class="lv-runtime-ico">'+icon("download")+'</span><div><strong>从外部导入环境</strong><small>导入离线 ZIP 环境包、外部链接或远程环境配置 JSON</small></div></div></div>'+
+        '<div class="lv-imp-tabs" role="tablist">'+
+          '<button type="button" class="lv-imp-tab active" data-lvit="zip">本地 ZIP 包</button>'+
+          '<button type="button" class="lv-imp-tab" data-lvit="url">外部链接</button>'+
+          '<button type="button" class="lv-imp-tab" data-lvit="json">环境配置 JSON</button>'+
+        '</div>'+
+        '<div class="lv-imp-pane" data-lvip="zip">'+
+          '<div class="lv-imp-desc">支持同时包含 Node 运行库与 LogVar（danmu_api/server.js 或 server.js）的离线 ZIP，也可只导入其中一个组件包（会自动保留本机已有的另一部分）。</div>'+
+          '<div class="lv-imp-actions"><button type="button" class="btn btn-primary lv-imp-zip-btn">'+icon("folder")+'<span>选择 ZIP 环境包</span></button><input type="file" class="lv-imp-file" accept=".zip,application/zip,application/x-zip-compressed" hidden></div>'+
+        '</div>'+
+        '<div class="lv-imp-pane" data-lvip="url" hidden>'+
+          '<div class="lv-imp-desc">输入外部可下载的 ZIP 环境包直链，导入过程支持查看进度与取消。</div>'+
+          '<div class="lv-imp-row"><input type="url" class="lv-imp-url-input" placeholder="https://example.com/node-logvar.zip" aria-label="外部 ZIP 环境包链接"><button type="button" class="btn btn-primary lv-imp-url-btn"><span>下载导入</span></button></div>'+
+        '</div>'+
+        '<div class="lv-imp-pane" data-lvip="json" hidden>'+
+          '<div class="lv-imp-desc">粘贴 JSON 环境配置或直接粘贴远程弹幕服务地址（例如 http://192.168.1.10:9321），适用于所有平台。</div>'+
+          '<textarea class="lv-imp-json-input" rows="3" placeholder="{&quot;remote&quot;:&quot;http://192.168.1.10:9321&quot;,&quot;token&quot;:&quot;&quot;,&quot;enabled&quot;:true}" aria-label="环境配置 JSON"></textarea>'+
+          '<div class="lv-imp-actions"><button type="button" class="btn btn-primary lv-imp-json-btn"><span>导入环境配置</span></button></div>'+
+        '</div>'+
+      '</section>'+
       '<div class="lv-hint">'+icon("info")+'<span>没有检测到 Node.js 或 LogVar 时，点击“在线下载”会自动获取并安装；完成后自动启动本地弹幕服务。</span></div>'+
     '</div>');
     var q=function(sel){return body.querySelector(sel);},closed=false,timer=0,busy=false,config=null,startPending=false,lastNote="",lastNoteAt=0,lastStatus=null;
@@ -60,6 +81,37 @@ var LogVar = (function(){
     var lastPhase=null;
     var sh=sheet({title:"弹幕配置",body:body,unanchored:true,center:true,onClose:function(){closed=true;clearTimeout(timer);}});
     sh.root.classList.add("lv-settings-sheet");
+    if(typeof App!=="undefined"&&App.platform==="android"){
+      (function(){
+        var root=sh.root,b=sh.body,rtEl=q(".lv-runtime"),fitRaf=0,ro=null;
+        root.classList.add("lv-fit-r31");
+        root.style.setProperty("display","flex","important");
+        root.style.setProperty("flex-direction","column","important");
+        b.style.setProperty("overflow-y","auto","important");
+        b.style.setProperty("overflow-x","hidden","important");
+        b.style.setProperty("-webkit-overflow-scrolling","touch","important");
+        b.style.setProperty("overscroll-behavior","contain","important");
+        b.style.setProperty("flex","1 1 auto","important");
+        b.style.setProperty("min-height","0","important");
+        function fit(){
+          if(closed||!root.isConnected||!b.isConnected||!rtEl||!rtEl.isConnected)return;
+          var hr=root.querySelector(".ymv3-head,.sheet-title");
+          var hh=hr?hr.getBoundingClientRect().height:62;
+          var bRect=b.getBoundingClientRect(),rtRect=rtEl.getBoundingClientRect();
+          if(bRect.width<=0||rtRect.width<=0)return;
+          var contentToRtBottom=rtRect.bottom-bRect.top+(b.scrollTop||0);
+          var targetBodyH=Math.max(150,Math.round(contentToRtBottom)+4);
+          var maxTotal=Math.max(280,Math.floor((window.innerHeight||640)-64));
+          var totalH=Math.min(maxTotal,Math.round(hh)+targetBodyH);
+          if(root.style.height!==totalH+"px"){root.style.setProperty("height",totalH+"px","important");root.style.setProperty("max-height",totalH+"px","important");}
+        }
+        function schedule(){if(fitRaf)return;fitRaf=requestAnimationFrame(function(){fitRaf=0;fit();});}
+        schedule();setTimeout(schedule,120);setTimeout(schedule,450);setTimeout(schedule,1200);
+        if(window.ResizeObserver){ro=new ResizeObserver(schedule);ro.observe(rtEl);}
+        window.addEventListener("resize",schedule,{passive:true});
+        var chk=setInterval(function(){if(closed||!root.isConnected){clearInterval(chk);if(ro)try{ro.disconnect();}catch(_){}window.removeEventListener("resize",schedule);}},1500);
+      })();
+    }
     function note(msg){var now=Date.now();if(!closed&&(msg!==lastNote||now-lastNoteAt>3500)){lastNote=msg;lastNoteAt=now;toast(msg);}}
     function startService(force){if(startPending||closed)return;startPending=true;q(".lv-start").disabled=true;call("logvar.start",{force:!!force}).then(function(){if(force)note("已启动本地弹幕服务");change();},function(e){if(!closed)q(".lv-status").textContent=e.message;}).finally(function(){startPending=false;if(lastStatus)draw(lastStatus);});}
     function change(){if(onChange)onChange();}
@@ -77,7 +129,7 @@ var LogVar = (function(){
       var overallState=active?"busy":s.phase==="error"?"error":running||starting?"ok":installed?(nodeErr?"warn":"ok"):"idle";
       var ob=q(".lv-overall");ob.textContent=overallText;ob.dataset.state=overallState;
       var statusText="";
-      if(active){var compName=s.component==="node"?"Node.js":s.component==="logvar"?"LogVar":"";statusText=(s.phase==="resolving"?"正在获取依赖清单…":s.phase==="extracting"?"正在校验并解压"+(compName?" "+compName:"")+"…":s.phase==="canceling"?"正在取消下载…":"正在下载 "+(compName||"运行环境")+"…")+(compName?" · 第 "+(s.componentIndex||1)+" / 2 项":"");}
+      if(active){var compName=s.component==="node"?"Node.js":s.component==="logvar"?"LogVar":"";if(s.component==="external"){statusText=s.phase==="extracting"?"正在解压并安装导入的运行环境…":"正在导入外部运行环境…";}else statusText=(s.phase==="resolving"?"正在获取依赖清单…":s.phase==="extracting"?"正在校验并解压"+(compName?" "+compName:"")+"…":s.phase==="canceling"?"正在取消下载…":"正在下载 "+(compName||"运行环境")+"…")+(compName?" · 第 "+(s.componentIndex||1)+" / 2 项":"");}
       else if(s.phase==="error")statusText="安装失败："+(s.error||"请重试");
       else if(s.phase==="canceled")statusText="已取消下载，可重新在线下载";
       else if(installed&&nodeErr)statusText="依赖已下载，但当前 APK 缺少 Node 启动器，请安装完整新版 APK";
@@ -97,7 +149,7 @@ var LogVar = (function(){
       else if(active){setDep(ls,ld,"busy","等待中","等待 Node.js 下载完成");}
       else {setDep(ls,ld,"idle","未检测到","尚未下载 LogVar，可在线下载");}
       var pc=q(".lv-progress-card");pc.hidden=!active;var p=q(".lv-progress");
-      if(active){q(".lv-progress-label").textContent=s.phase==="resolving"?"正在获取依赖清单…":s.phase==="extracting"?"正在校验并解压"+(s.component==="logvar"?" LogVar":" Node.js")+"…":s.phase==="canceling"?"正在取消…":"正在下载"+(s.component==="logvar"?" LogVar":" Node.js")+"…";q(".lv-progress-pct").textContent=s.percent==null?"":s.percent.toFixed(0)+"%";if(s.percent==null)p.removeAttribute("value");else p.value=s.percent;q(".lv-transfer").textContent=s.received>0?bytes(s.received)+" / "+bytes(s.total)+(s.speed>0?" · "+bytes(s.speed)+"/s":""):"";}
+      if(active){q(".lv-progress-label").textContent=s.component==="external"?(s.phase==="extracting"?"正在解压并安装导入的环境…":"正在导入外部运行环境…"):(s.phase==="resolving"?"正在获取依赖清单…":s.phase==="extracting"?"正在校验并解压"+(s.component==="logvar"?" LogVar":" Node.js")+"…":s.phase==="canceling"?"正在取消…":"正在下载"+(s.component==="logvar"?" LogVar":" Node.js")+"…");q(".lv-progress-pct").textContent=s.percent==null?"":s.percent.toFixed(0)+"%";if(s.percent==null)p.removeAttribute("value");else p.value=s.percent;q(".lv-transfer").textContent=s.received>0?bytes(s.received)+" / "+bytes(s.total)+(s.speed>0?" · "+bytes(s.speed)+"/s":""):"";}
       else {q(".lv-transfer").textContent="";}
       q(".lv-download").hidden=installed||active;q(".lv-download").disabled=nodeErr||startPending;
       q(".lv-reinstall").hidden=!installed||active;q(".lv-reinstall").disabled=startPending;
@@ -113,6 +165,45 @@ var LogVar = (function(){
     q(".lv-refresh").onclick=function(){if(closed)return;clearTimeout(timer);q(".lv-status").textContent="正在重新检测本地运行环境…";poll();};
     q(".lv-diagnostic").onclick=function(){var s=lastStatus||{};var report=["LogVar 本地服务诊断","平台："+(s.platform||"未知"),"架构："+(s.abi||"未知"),"依赖已下载："+!!s.installed,"Node 启动器存在："+!!s.nodeAvailable,"下载 Node："+(s.nodeVersion||"未知"),"启动器加载的 Node："+(s.bundledNodeVersion||"未知"),"服务运行："+!!s.running,q(".lv-status").textContent,q(".lv-node").textContent].join("\n");call("device.copy",{text:report}).then(function(){note("运行诊断已复制");},function(e){note(e.message);});};
     q(".lv-download").onclick=download;q(".lv-reinstall").onclick=download;q(".lv-cancel").onclick=function(){call("logvar.cancel").then(draw,function(e){note(e.message);});};
+    function impTab(key){body.querySelectorAll(".lv-imp-tab").forEach(function(t){t.classList.toggle("active",t.getAttribute("data-lvit")===key);});body.querySelectorAll(".lv-imp-pane").forEach(function(pn){pn.hidden=pn.getAttribute("data-lvip")!==key;});}
+    body.querySelectorAll(".lv-imp-tab").forEach(function(t){t.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();impTab(t.getAttribute("data-lvit"));});});
+    function u8ToB64(u8){var bin="",step=0x8000;for(var i=0;i<u8.length;i+=step){bin+=String.fromCharCode.apply(null,u8.subarray(i,Math.min(i+step,u8.length)));}return btoa(bin);}
+    var impUploading=false;
+    function uploadZipFile(file){if(impUploading||!file)return;impUploading=true;note("正在读取并上传环境包："+(file.name||"environment.zip"));clearTimeout(timer);
+      var CHUNK=4*1024*1024,off=0;
+      function next(){
+        if(closed){impUploading=false;return;}
+        var end=Math.min(file.size,off+CHUNK),slice=file.slice(off,end),done=end>=file.size;
+        var reader=new FileReader();
+        reader.onload=function(){
+          var u8=new Uint8Array(reader.result);
+          call("logvar.importChunk",{offset:off,base64:u8ToB64(u8),done:done}).then(function(s){
+            if(done){impUploading=false;note("已提交外部运行环境，开始安装…");draw(s);clearTimeout(timer);poll();}
+            else{off=end;next();}
+          },function(e){impUploading=false;note("导入失败："+e.message);poll();});
+        };
+        reader.onerror=function(){impUploading=false;note("读取环境包文件失败");};
+        reader.readAsArrayBuffer(slice);
+      }
+      if(file.size===0){impUploading=false;note("环境包文件为空");return;}
+      next();
+    }
+    function startLocalZipFlow(){
+      if(closed)return;
+      var plat=(window.App&&App.platform)||"";
+      if(plat==="android"){
+        call("device.logvarPickZip").then(function(r){
+          if(!r||r.cancelled){if(r&&r.busy)note("文件选择窗口已在打开中");return;}
+          if(r.path){note("已选择环境包，开始导入…");call("logvar.importZip",{path:r.path}).then(function(s){draw(s);clearTimeout(timer);poll();},function(e){note("导入失败："+e.message);});}
+        },function(){var fi=q(".lv-imp-file");fi.value="";fi.click();});
+      }else{
+        var fi=q(".lv-imp-file");fi.value="";fi.click();
+      }
+    }
+    q(".lv-imp-file").onchange=function(){if(this.files&&this.files[0])uploadZipFile(this.files[0]);};
+    q(".lv-imp-zip-btn").onclick=function(e){e.preventDefault();startLocalZipFlow();};
+    q(".lv-imp-url-btn").onclick=function(e){e.preventDefault();var u=q(".lv-imp-url-input").value.trim();if(!/^https?:\/\//i.test(u)){note("请输入以 http:// 或 https:// 开头的 ZIP 环境包链接");return;}q(".lv-imp-url-btn").disabled=true;call("logvar.importUrl",{url:u}).then(function(s){note("开始从外部链接下载并导入环境…");draw(s);clearTimeout(timer);poll();},function(err){note("导入失败："+err.message);}).finally(function(){q(".lv-imp-url-btn").disabled=false;});};
+    q(".lv-imp-json-btn").onclick=function(e){e.preventDefault();var raw=q(".lv-imp-json-input").value.trim();if(!raw){note("请粘贴环境配置 JSON 或远程服务地址");return;}var obj=null;if(/^https?:\/\//i.test(raw)){obj={remote:raw,enabled:true};}else{try{obj=JSON.parse(raw);}catch(_){note("JSON 格式不正确，请检查括号与引号");return;}if(!obj||typeof obj!=="object"||Array.isArray(obj)){note("环境配置必须是 JSON 对象");return;}if(obj.url&&!obj.remote)obj.remote=obj.url;}var patch={};if(obj.remote!==undefined)patch.remote=String(obj.remote||"");if(obj.token!==undefined)patch.token=String(obj.token||"");if(obj.enabled!==undefined)patch.enabled=!!obj.enabled;if(obj.dual!==undefined)patch.dual=!!obj.dual;cfg(patch).then(function(){note("外部弹幕环境配置已导入");q(".lv-imp-json-input").value="";call("logvar.status").then(draw).catch(function(){});}).catch(function(){});};
     q(".lv-start").onclick=function(){startService(true);};q(".lv-stop").onclick=function(){call("logvar.stop").then(function(){note("已停止本地弹幕服务");},function(e){note(e.message);});};
     function current(){if(!ctx)return;call("logvar.match",{key:ctx.key}).then(function(r){if(!closed)q(".lv-current-info").textContent=ctx.title+" · 第 "+ctx.episode+" 集\n"+(r&&r.mode==="original"?"优先原弹幕":r&&r.work?"已匹配："+workProviderName(r.work)+" · "+r.work.title:"自动匹配")+(ctx.label?"\n当前显示："+ctx.label():"");});}
     function saveMatch(v){if(busy)return Promise.reject(new Error("正在保存，请稍后重试"));busy=true;return call("logvar.match",{key:ctx.key,value:v}).then(function(){current();change();note("已更新弹幕匹配");},function(e){note(e.message);throw e;}).finally(function(){busy=false;});}

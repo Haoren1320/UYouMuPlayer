@@ -269,10 +269,12 @@
       function render() {
         var d = st.drama || {}, cover = d.cover || d.coverUrl || d.pic || "";
         var heroTitle = String(d.title || d.name || "音乐详情");
-        var artist = String(d.author || d.director || d.artist || d.actor || d.actors || d.mainland || "").trim();
+        var _pa = window.ymExtractArtistAlbum ? window.ymExtractArtistAlbum(d, isBook ? "有声主播" : "") : { artist: String(d.author || d.artist || "未知歌手"), album: "" };
+        var artist = _pa.artist;
         var subRaw = String(artist || d.subtitle || "").trim();
         var subTxt = (subRaw && subRaw !== heroTitle.trim()) ? subRaw : (isBook ? "有声听书 · 精选内容" : "优幕音乐 · 精选曲库");
-        var descTxt = String(d.desc || d.intro || d.summary || "暂无简介");
+        var descTxt = String((window.ymCleanMeta ? ymCleanMeta(d.desc || d.intro || d.summary) : (d.desc || d.intro || d.summary)) || "暂无简介");
+        if (descTxt.trim() === heroTitle.trim()) descTxt = "暂无简介";
         root.innerHTML = '<div class="md-page">' +
           '<div class="md-hero">' +
             (cover ? '<div class="md-hero-bg" style="background-image:url(\'' + esc(px(cover, d.coverReferer || "")) + '\');opacity:.18"></div>' : '') +
@@ -280,7 +282,7 @@
             '<div class="md-disc-wrap" id="md-cover"></div>' +
             '<div class="md-title">' + esc(heroTitle) + '</div>' +
             '<div class="md-sub">' + esc(subTxt) + '</div>' +
-            '<div class="md-pills">' + (d.year || d.onlineDate ? '<span>' + esc(d.year || String(d.onlineDate).slice(0, 4)) + '</span>' : '') + (d.area || d.country ? '<span>' + esc(d.area || d.country) + '</span>' : '') + '<span>' + (isBook ? "共 " : "") + (st.loading ? "…" : st.chapters.length) + (isBook ? " 集" : " 首曲目") + '</span><span>' + (isBook ? "有声听书" : "音乐") + '</span></div>' +
+            '<div class="md-pills">' + (_pa.album ? '<span>专辑：' + esc(_pa.album) + '</span>' : '') + (d.year || d.onlineDate ? '<span>' + esc(d.year || String(d.onlineDate).slice(0, 4)) + '</span>' : '') + (d.area || d.country ? '<span>' + esc(d.area || d.country) + '</span>' : '') + '<span>' + (isBook ? "共 " : "") + (st.loading ? "…" : st.chapters.length) + (isBook ? " 集" : " 首曲目") + '</span><span>' + (isBook ? "有声听书" : "音乐") + '</span></div>' +
             '<div class="md-actions" id="md-actions"></div>' +
           '</div>' +
           '<div class="md-body">' +
@@ -314,13 +316,14 @@
       render();
       root.querySelector("#md-tracks").innerHTML = '<div style="padding:24px;text-align:center"><div class="spinner"></div></div>';
 
+      window.__ymMusicDetailSeq = (window.__ymMusicDetailSeq || 0) + 1; var myDetailSeq = window.__ymMusicDetailSeq;
       var preP = params.__preloaded ? Promise.resolve(params.__preloaded) : call("source.detail", { source: source, sourceId: sourceId, title: (params.drama && (params.drama.title || params.drama.name)) || params.title || "" });
       root.__onDetailLoaded = null;
       preP
         .then(function (res) {
-          if (!root.isConnected || root.__alive === false) return;
+          if (myDetailSeq !== (window.__ymMusicDetailSeq || 0) || !root.isConnected || root.__alive === false) return;
           res = res || {};
-          var d = Object.assign({}, st.drama, res.drama || {});
+          var d = Object.assign({}, st.drama, (window.CacheHub ? CacheHub.nonEmptyFields(res.drama || {}) : (res.drama || {})));
           // Fallback to video detail if backend clearly says video and no audio chapter urls
           var dt = String(d.typeName || d.type_name || d.typename || d.className || "");
           var audioChap = (res.chapters || []).some(function (c) { return isAudioUrl(c.url || c.playUrl || ""); });
@@ -329,7 +332,7 @@
           }
           if (MediaKind.detect({ typeName: dt }) === "book") { kind = "book"; isBook = true; }
           st.drama = d;
-          st.chapters = res.chapters || [];
+          st.chapters = (Array.isArray(res.chapters) && res.chapters.length) ? res.chapters : (st.chapters && st.chapters.length ? st.chapters : (params.chapters || []));
           st.loading = false;
           render();
           if (d.id) call("fav.contains", { dramaId: d.id }).then(function (f) { st.fav = !!f; drawActions(); }).catch(function () {});
@@ -355,7 +358,8 @@
         index: Math.max(0, Math.min((params.chapters || []).length - 1, params.index || 0)),
         mode: "list", media: null, url: "", fav: false, playing: false, destroyed: false,
         view: "cover", lyrics: [], lyricIdx: -1, cur: 0, dur: 0, req: 0,
-        timerAt: 0, dragging: false, amp: 0.25, phase: 0
+        timerAt: 0, dragging: false, amp: 0.25, phase: 0,
+        offlineMap: params.offlineMap || null, urlCache: {}, loading: false, loadStage: "", _lastStepAt: 0, _pfBusy: false
       };
       if (!st.chapters.length) {
         root.innerHTML = emptyView("暂无可播放曲目", "music", '<button class="btn" id="mpb">返回</button>');
@@ -369,7 +373,7 @@
 
       function chapter() { return st.chapters[st.index] || {}; }
       function title() { return chapter().title || ((isBook ? "第" : "第") + (st.index + 1) + (isBook ? "集" : "首")); }
-      function artist() { return st.drama.author || st.drama.artist || st.drama.channelName || st.drama.title || ""; }
+      function artist() { return window.ymExtractArtistAlbum ? window.ymExtractArtistAlbum(st.drama, st.drama.title || "").artist : String(st.drama.author || ""); }
       function coverUrl() { var c = chapter().cover || st.drama.cover || st.drama.coverUrl || st.drama.pic || ""; return c ? px(c, st.drama.coverReferer || "") : ""; }
       function dramaId() { return st.drama.id || (st.source + ":" + (st.drama.sourceId || "")); }
 
@@ -382,12 +386,12 @@
           '<button type="button" class="mp-icon-btn" id="mp-cast-top" title="投屏">' + icon("monitor") + '</button>' +
         '</div>' +
         '<div class="mp-center">' +
-          '<div class="mp-vinyl-wrap" id="mp-cover-view"><div class="mp-vinyl"></div><div class="mp-vinyl-cover" id="mp-vc" title="点击切换歌词"></div></div>' +
+          '<div class="mp-vinyl-wrap" id="mp-cover-view"><div class="mp-vinyl"></div><div class="mp-vinyl-cover" id="mp-vc" title="点击切换歌词"></div><div class="mp-load-veil" id="mp-load-veil"><div class="mp-load-ring"><div class="mp-load-eq"><i></i><i></i><i></i><i></i><i></i></div></div></div></div>' +
           '<div class="mp-lyric-panel" id="mp-lyric-view" style="display:none"></div>' +
         '</div>' +
         '<button type="button" class="mp-lyric-toggle" id="mp-view-toggle">显示歌词</button>' +
         '<div class="mp-bottom">' +
-          '<div class="mp-mode-info"><span id="mp-status">准备中</span><button type="button" class="mp-timer-chip" id="mp-timer">定时关闭</button></div>' +
+          '<div class="mp-mode-info"><span id="mp-status">准备中</span><button type="button" class="mp-timer-chip" id="mp-timer">定时关闭</button></div><div class="mp-load-bar" id="mp-load-bar"><i></i></div>' +
           '<div class="mp-wave-wrap" id="mp-wave"><canvas class="mp-wave-canvas" id="mp-canvas"></canvas><div class="mp-wave-tip" id="mp-wtip">00:00</div></div>' +
           '<div class="mp-times"><span id="mp-cur">00:00</span><span id="mp-dur">00:00</span></div>' +
           '<div class="mp-controls">' +
@@ -490,86 +494,146 @@
       function clearStartWatchdog() {
         if (st._startTimer) { clearTimeout(st._startTimer); st._startTimer = null; }
       }
-      function playIndex(i) {
-        if (st.destroyed || !st.chapters.length) return;
-        st.index = ((i % st.chapters.length) + st.chapters.length) % st.chapters.length;
-        var rid = ++st.req, c = chapter();
-        clearStartWatchdog(); stopHls();
-        st.lyrics = []; st.lyricIdx = -1; st.dur = 0; st.cur = 0; st.media = null; st.mediaReady = false;
-        st.url = ""; st.playing = true;
-        try { audio.pause(); audio.loop = st.mode === "one"; } catch (_) {}
-        drawLyrics(); updateHead(); syncPlayUI();
-        $("#mp-status").textContent = "正在解析音源…";
-
-        var req = Promise.resolve(resolveEpisodeMedia(st.source, st.drama, c, st.index, rid, "mp-" + Date.now(), null, null, function () { return rid === st.req && !st.destroyed; }));
-        var toP = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("音源解析超时，请重试")); }, 28000); });
-        Promise.race([req, toP]).then(function (r) {
-          if (st.destroyed || rid !== st.req) return;
-          var m = (r && r.variant) || (r && r.variants && r.variants[0]) || r || {};
-          var raw = m.url || (r && r.url);
-          if (!raw) throw Error("未获取到音频地址");
-          st.media = Object.assign({}, m, { url: raw });
-          loadLyric(m, c);
-          $("#mp-status").textContent = kind === "book" ? "有声听书 · 正在缓冲" : "音乐播放 · 正在缓冲";
-
-          function bindOnce() {
-            if (audio._ymFastBound) return;
-            audio._ymFastBound = true;
-            audio.addEventListener("playing", function () {
-              if (st.destroyed) return;
-              clearStartWatchdog(); st.playing = true; st.url = audio.currentSrc || st.url; syncPlayUI();
-              $("#mp-status").textContent = kind === "book" ? "有声听书 · 正在播放" : "音乐播放 · 正在播放";
-            });
-            audio.addEventListener("error", function () {
-              if (st.destroyed || !st.media || st._fallbackProxyActive) return;
-              switchToProxy("直连受限，正在切换稳定线路…");
-            });
-          }
-          function switchToProxy(msg) {
-            if (st._fallbackProxyActive || st.destroyed || rid !== st.req) return;
-            st._fallbackProxyActive = true; clearStartWatchdog();
-            $("#mp-status").textContent = msg;
-            var pu = mediaProxyUrl(raw, m);
-            st.url = pu;
-            try { audio.src = pu; audio.load(); var pr = audio.play(); if (pr && pr.catch) pr.catch(function(){}); } catch (_) {}
-            st._startTimer = setTimeout(function () {
-              if (st.destroyed || rid !== st.req) return;
-              if (!audio.paused && audio.readyState >= 2) return;
-              $("#mp-status").textContent = "加载较慢，点击播放键重试";
-            }, 14000);
-          }
-          bindOnce();
-          st._fallbackProxyActive = false; st._usedDirect = true;
-
-          var isHls = /\.m3u8(?:[?#]|$)/i.test(String(raw)) || !!m.hls;
-          if (isHls) {
-            if (window.Hls && window.Hls.isSupported()) {
-              var hls = new window.Hls({ enableWorker: true });
-              st._hlsInst = hls;
-              hls.loadSource(mediaProxyUrl(raw, m));
-              hls.attachMedia(audio);
-              hls.on(window.Hls.Events.MANIFEST_PARSED, function () { if (rid === st.req && !st.destroyed) audio.play().catch(function(){}); });
-              hls.on(window.Hls.Events.ERROR, function (_, data) { if (data && data.fatal) switchToProxy("切换备用线路…"); });
-            } else {
-              st.url = mediaProxyUrl(raw, m); audio.src = st.url; audio.play().catch(function(){});
-            }
-          } else {
-            st.url = raw;
-            try { audio.src = raw; var p = audio.play(); if (p && p.catch) p.catch(function(){}); } catch (_) {}
-            st._startTimer = setTimeout(function () {
-              if (st.destroyed || rid !== st.req) return;
-              if (!audio.paused && audio.readyState >= 2) return;
-              switchToProxy("网络较慢，切换加速线路…");
-            }, 5000);
-          }
-        }).catch(function (e) {
-          if (st.destroyed || rid !== st.req) return;
-          $("#mp-status").textContent = "加载失败：" + (e && e.message || e) + "（点播放重试）";
-          st.playing = false; syncPlayUI();
+      function updateLoadAnim() {
+        var veil = $("#mp-load-veil"), bar = $("#mp-load-bar");
+        if (veil) veil.classList.toggle("show", !!st.loading);
+        if (bar) bar.classList.toggle("show", !!st.loading);
+      }
+      function chapKeyOf(ch) { return String((ch && (ch.id || ch.chapterUrl || ch.url || ch.playUrl)) || ""); }
+      function normResolveObj(r, ch) {
+        r = r || {};
+        var m = r.variant ? Object.assign({}, r.variant) : Object.assign({}, r);
+        var u = (m && m.url) || r.url || (r.variant && r.variant.url) || (typeof extractPluginUrl === "function" ? extractPluginUrl(r) : "") || "";
+        if (!u) return null;
+        return { url: u, headers: (r.headers || (m && m.headers) || {}), referer: r.referer || (m && m.referer) || "", userAgent: r.userAgent || (m && m.userAgent) || "", type: m.type || r.type || "", isProxy: !!(m.isProxy || r.proxy) };
+      }
+      function resolveMusicOnce(ch, fastSingleLine) {
+        if (!fastSingleLine) {
+          return resolveEpisodeMedia(st.source, st.drama, ch, st.index, st.req).then(function (m) {
+            if (m && m.url && /^https?:/i.test(m.url)) return m;
+            return m;
+          });
+        }
+        // TVBOX fast path: resolve ONLY line 0 first (avoids sequential multi-line spider play() calls)
+        return Promise.race([
+          call("source.resolve", { source: st.source, dramaId: dramaId(), dramaTitle: st.drama.title || st.drama.name || "", index: st.index + 1, chapter: ch, lineIndex: 0, preferPan: st.preferPan || "" }),
+          new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tvbox-resolve-timeout")); }, 26000); })
+        ]).then(function (r) {
+          var m = normResolveObj(r, ch);
+          if (!m) throw new Error("empty resolve");
+          return m;
+        }).catch(function () {
+          return resolveEpisodeMedia(st.source, st.drama, ch, st.index, st.req);
         });
       }
+      function playStream(m, my, viaProxyAlready) {
+        if (st.destroyed || my !== st.req || !m || !m.url) return;
+        st.media = m;
+        st._fallbackProxyActive = !!(viaProxyAlready || m.isProxy);
+        st.url = st._fallbackProxyActive ? mediaProxyUrl(m.url, m) : m.url;
+        st.headers = m.headers || {};
+        st.referer = m.referer || st.drama.referer || st.drama.baseUrl || "";
+        $("#mp-title").textContent = title();
+        updateHead(); syncPlayUI();
+        audio.crossOrigin = null;
+        if (audio.dataset.rk) { try { URL.revokeObjectURL(audio.src); } catch (_) {} delete audio.dataset.rk; }
+        try { audio.src = st.url; } catch (_) {}
+        var playedP = audio.play();
+        if (playedP && playedP.catch) playedP.catch(function () {});
+        if (m.isProxy || viaProxyAlready) return;
+        setTimeout(function () {
+          if (st.destroyed || my !== st.req || !st.url || st.url.indexOf("blob:") === 0) return;
+          if (audio.readyState >= 2 && !audio.paused) return;
+          var purl = mediaProxyUrl(m.url, m);
+          if (purl && purl !== audio.src) {
+            st.loadStage = "正在切换加速通道…"; updateLoadAnim(); syncPlayUI();
+            try { st._fallbackProxyActive = true; st.url = purl; audio.src = purl; var p2 = audio.play(); if (p2 && p2.catch) p2.catch(function () {}); } catch (_) {}
+          }
+        }, 2600);
+      }
+      function schedulePrefetch() {
+        clearTimeout(st._pfTimer);
+        st._pfTimer = setTimeout(prefetchNext, 1600);
+      }
+      function prefetchNext() {
+        if (st.destroyed || st._pfBusy || (st.offlineMap)) return;
+        if (!st.chapters.length) return;
+        var ni = st.index + 1;
+        if (ni >= st.chapters.length) return;
+        var ch = st.chapters[ni] || {}, key = chapKeyOf(ch) || ("i:" + ni);
+        var cached = st.urlCache[key];
+        if (cached && Date.now() - cached.time < 180000) return;
+        st._pfBusy = true;
+        resolveMusicOnce(ch, String(st.source).indexOf("tvbox:") === 0 && st.lineIdx == null)
+          .then(function (m) {
+            if (m && m.url && /^https?:/i.test(m.url)) st.urlCache[key] = { time: Date.now(), m: m };
+          }).catch(function () {}).finally(function () { st._pfBusy = false; });
+      }
+      function updateMusicCacheBtn() {
+        var btn0=$("mp-cache-feat");
+        if(st.cached||window.__ymPlayerFromDownloads){if(btn0){btn0.hidden=true;btn0.style.display="none";}return;}
+        if(btn0){btn0.hidden=false;btn0.style.display="";}
+        if (!window.CacheHub) return;
+        CacheHub.list().then(function (list) {
+          if (st.destroyed) return;
+          var ch = chapter(), t = CacheHub.matchForChapter(list, ch, "music", st.source);
+          var btn = $("#mp-cache-feat");
+          if (btn) {
+            btn.classList.toggle("cached-done", !!(t && t.status === "completed"));
+            var sp = btn.querySelector("span"); if (sp) sp.textContent = (t && t.status === "completed") ? "已缓存" : "缓存";
+          }
+        }).catch(function () {});
+      }
 
+      function playIndex(i) {
+        if (!st.chapters.length) return;
+        i = Math.max(0, Math.min(st.chapters.length - 1, i));
+        st.index = i;
+        var my = ++st.req;
+        var ch = chapter(), chapKey = chapKeyOf(ch) || ("i:" + i);
+        st.lyrics = []; st.lyricIdx = -1; st.cur = 0; st.dur = 0;
+        drawLyrics(); updateHead();
+        $("#mp-cur").textContent = "00:00"; $("#mp-dur").textContent = "00:00";
+        updateMusicCacheBtn();
+
+        // 1) Offline cached track -> instant local proxy playback, zero network resolve
+        var offUrl = (st.offlineMap && (st.offlineMap[chapKey] || st.offlineMap["i:" + i])) || ch.localUrl || "";
+        if (offUrl) {
+          st.loading = false; updateLoadAnim();
+          st.media = { url: offUrl, offline: true }; st.url = offUrl; st.headers = {}; st.referer = "";
+          updateHead(); syncPlayUI();
+          try { audio.crossOrigin = null; audio.src = offUrl; var p0 = audio.play(); if (p0 && p0.catch) p0.catch(function () {}); } catch (_) {}
+          return;
+        }
+
+        // 2) Recently resolved URL cache -> start immediately (instant replay / prev / rapid next)
+        var cachedR = st.urlCache[chapKey];
+        st.loading = true; st.loadStage = cachedR && (Date.now() - cachedR.time < 180000) ? "正在缓冲音频…" : "正在解析音源…";
+        updateLoadAnim(); syncPlayUI();
+        if (cachedR && Date.now() - cachedR.time < 180000) {
+          st.loadStage = "正在缓冲音频…"; updateLoadAnim(); syncPlayUI();
+          playStream(cachedR.m, my, false);
+          return;
+        }
+
+        var isTv = String(st.source).indexOf("tvbox:") === 0;
+        resolveMusicOnce(ch, isTv).then(function (m) {
+          if (st.destroyed || my !== st.req) return;
+          if (m && m.url && /^https?:/i.test(m.url)) {
+            st.urlCache[chapKey] = { time: Date.now(), m: m };
+            var keys = Object.keys(st.urlCache); if (keys.length > 30) delete st.urlCache[keys[0]];
+          }
+          st.loadStage = "正在缓冲音频…"; updateLoadAnim(); syncPlayUI();
+          playStream(m, my, false);
+        }).catch(function (e) {
+          if (st.destroyed || my !== st.req) return;
+          st.loading = false; st.media = null; st.url = "";
+          updateLoadAnim(); syncPlayUI();
+          if (typeof toast === "function") toast("音频解析失败：" + (e && e.message || e));
+        });
+      }
       function stepNext(auto) {
+        if (!auto) { var _n = Date.now(); if (_n - st._lastStepAt < 260) return; st._lastStepAt = _n; }
         if (st.mode === "one" && auto) { audio.currentTime = 0; audio.play(); return; }
         if (st.mode === "shuffle" && st.chapters.length > 1) {
           var n = st.index; while (n === st.index) n = Math.floor(Math.random() * st.chapters.length);
@@ -583,6 +647,7 @@
         playIndex(next);
       }
       function stepPrev() {
+        var _n = Date.now(); if (_n - st._lastStepAt < 260) return; st._lastStepAt = _n;
         if (audio.currentTime > 4) { audio.currentTime = 0; return; }
         playIndex(st.index - 1 < 0 ? st.chapters.length - 1 : st.index - 1);
       }
@@ -590,7 +655,8 @@
       function syncPlayUI() {
         pageEl.classList.toggle("is-playing", st.playing);
         $("#mp-play").innerHTML = icon(st.playing ? "pause" : "play");
-        if (!st.url) $("#mp-status").textContent = "准备中";
+        if (st.loading) $("#mp-status").innerHTML = '<span class="mp-load-pill">' + esc(st.loadStage || "正在加载音乐…") + '</span>';
+        else if (!st.url) $("#mp-status").textContent = "准备中";
         else if (st.playing) $("#mp-status").textContent = kind === "book" ? "有声听书 · 播放中" : "音乐播放 · 播放中";
         else $("#mp-status").textContent = "已暂停";
       }
@@ -711,11 +777,16 @@
       });
       audio.addEventListener("loadedmetadata", function () { st.dur = audio.duration || 0; $("#mp-dur").textContent = fmtTime(st.dur); });
       audio.addEventListener("play", function () { st.playing = true; syncPlayUI(); });
+      audio.addEventListener("playing", function () { st.loading = false; updateLoadAnim(); syncPlayUI(); schedulePrefetch(); });
+      audio.addEventListener("canplay", function () { if (st.loading) { st.loading = false; updateLoadAnim(); syncPlayUI(); } schedulePrefetch(); });
       audio.addEventListener("pause", function () { st.playing = false; syncPlayUI(); saveProgress(); });
       audio.addEventListener("ended", function () { if (!st.mode || st.mode !== "one") stepNext(true); });
       audio.addEventListener("error", function () {
         if (st.destroyed || !st.url) return;
-        if (!st._fallbackProxyActive) { st.playing = false; syncPlayUI(); $("#mp-status").textContent = "正在尝试备用线路…"; }
+        if (!st._fallbackProxyActive && st.media && st.media.url) {
+          st._fallbackProxyActive = true; st.loadStage = "正在切换加速通道…"; updateLoadAnim(); syncPlayUI();
+          try { st.url = mediaProxyUrl(st.media.url, st.media); audio.src = st.url; var pz = audio.play(); if (pz && pz.catch) pz.catch(function () {}); } catch (_) {}
+        } else { st.loading = false; st.playing = false; updateLoadAnim(); syncPlayUI(); }
       });
 
       var saveTick = setInterval(saveProgress, 8000);

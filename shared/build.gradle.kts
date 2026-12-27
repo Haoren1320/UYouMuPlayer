@@ -107,4 +107,3 @@ tasks.register<JavaExec>("themeSwitchIntegration") {
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.umovie.core.ThemeSwitchIntegrationKt")
 }
-

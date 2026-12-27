@@ -1,9 +1,8 @@
 package com.github.avbox.osc.bean
 
-import com.umovie.core.Base64
-
 import com.github.avbox.osc.util.ConfigDefaults
 
+import java.util.Base64
 
 class ParseBean {
 

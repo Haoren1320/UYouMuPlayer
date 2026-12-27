@@ -58,6 +58,14 @@
 @keyframes phShimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .ph-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 13px; border-radius: 12px; border: none; background: transparent; color: var(--text); font-size: 13.5px; text-align: left; cursor: pointer; box-sizing: border-box; }
 .ph-menu-item:hover, .ph-menu-item:active { background: var(--surface2); }
+.ph-top-menu-btn { width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0; margin-right: 6px; color: var(--text); display: flex; align-items: center; justify-content: center; background: transparent; border: none; cursor: pointer; }
+.ph-top-menu-btn:active, .ph-top-menu-btn:hover { background: var(--surface3, rgba(128,128,128,.14)); }
+.ph-drop-menu { position: fixed; width: 212px; background: var(--surface, #1f1f26); color: var(--text); border: 1px solid var(--border, rgba(128,128,128,.2)); border-radius: 15px; box-shadow: 0 14px 38px rgba(0,0,0,.24); padding: 7px; z-index: 16000; box-sizing: border-box; animation: phMenuIn .14s ease-out; }
+@keyframes phMenuIn { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.ph-drop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; box-sizing: border-box; }
+.ph-drop-item:hover, .ph-drop-item:active { background: var(--surface2, rgba(128,128,128,.14)); }
+.ph-drop-arrow { margin-left: auto; opacity: .55; font-size: 15px; }
+
 .ph-menu-item.danger { color: #ef5350; }
 .ph-field { margin-bottom: 14px; }
 .ph-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text2); margin-bottom: 7px; }
@@ -86,7 +94,7 @@
 .phg-frow { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 3px 0; scrollbar-width: none; white-space: nowrap; }
 .phg-frow::-webkit-scrollbar { display: none; }
 .phg-flabel { font-size: 11.5px; color: var(--text3); flex-shrink: 0; margin-right: 3px; }
-.phg-grid-wrap { flex: 1; overflow-y: auto; padding: 6px 14px 32px; box-sizing: border-box; -webkit-overflow-scrolling: touch; }
+.phg-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; } .phg-grid-wrap { padding: 6px 14px 32px; box-sizing: border-box; }
 body.plugin-active .v3-cat-bar .tabs, body.plugin-active .catalog-nav .tabs { gap: 10px !important; }
 body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex: 0 0 auto !important; min-width: 60px !important; padding-left: 14px !important; padding-right: 14px !important; white-space: nowrap !important; box-sizing: border-box !important; font-size: 14px !important; }
 .phg-grid { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important; gap: 14px; width: 100%; }
@@ -118,6 +126,30 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
 @keyframes phSpinAnim { to { transform: rotate(360deg); } }
 .ph-launch-title { text-align: center; font-size: 15px; font-weight: 700; color: var(--text); }
 .ph-launch-sub { text-align: center; font-size: 12.5px; color: var(--text2); margin-top: 7px; line-height: 1.5; min-height: 18px; }
+
+/* r15: 插件分类页全宽对齐大卡网格 */
+body .category-page.phg-page { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; box-sizing: border-box !important; }
+body .category-page.phg-page > .topbar { padding-left: 12px !important; padding-right: 12px !important; }
+body .phg-page .phg-main-tabs { padding: 8px 12px 2px !important; }
+body .phg-page .phg-seg { flex: 1 1 auto; display: flex; width: 100%; box-sizing: border-box; }
+body .phg-page .phg-seg button { flex: 1 1 0; padding: 8px 12px !important; font-size: 13.5px !important; }
+body .phg-page .phg-chips { padding: 8px 12px 4px !important; gap: 7px !important; }
+body .phg-page .phg-chip { padding: 7px 13px !important; font-size: 12.5px !important; }
+body .phg-page .phg-filters { padding: 0 12px 4px !important; }
+body .category-page.phg-page .phg-grid-wrap { padding: 8px 12px calc(96px + var(--safe-b, 0px)) !important; margin: 0 !important; width: 100% !important; max-width: none !important; box-sizing: border-box !important; }
+body .category-page.phg-page .phg-grid.card-grid { display: grid !important; padding: 0 !important; margin: 0 !important; width: 100% !important; max-width: none !important; min-width: 0 !important; gap: 13px 10px !important; align-items: start !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+body .category-page.phg-page .phg-grid.card-grid .card { width: 100% !important; min-width: 0 !important; max-width: 100% !important; margin: 0 !important; box-sizing: border-box !important; padding: 6px 6px 7px !important; border-radius: 13px !important; }
+body .category-page.phg-page .phg-grid.card-grid .card-title { font-size: 13px !important; line-height: 1.38 !important; margin-top: 6px !important; }
+body .category-page.phg-page .phg-grid.card-grid .category-card-meta { font-size: 11px !important; margin-top: 3px !important; }
+@media (min-width: 480px) { body .category-page.phg-page .phg-grid.card-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 15px 12px !important; } }
+@media (min-width: 700px) { body .category-page.phg-page .phg-grid.card-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 16px 14px !important; } }
+@media (min-width: 1024px) { body .category-page.phg-page .phg-grid.card-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 18px 16px !important; } }
+
+/* 插件分类加载骨架：使用全局主题骨架样式 .sk，强制覆盖高度不被 ui-v3 压扁 */
+body .category-page.phg-page .phg-sk-item { min-width: 0 !important; width: 100% !important; }
+body .category-page.phg-page .phg-sk-item .sk-cover { display: block !important; width: 100% !important; height: 0 !important; padding-bottom: 140% !important; aspect-ratio: auto !important; border-radius: 13px !important; margin: 0 !important; }
+body .category-page.phg-page .phg-sk-item .sk-line { height: 11px !important; margin: 8px 0 0 !important; }
+body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width: 68px !important; height: 30px !important; border-radius: 999px !important; }
 `;
 
   function injectStyle() {
@@ -140,6 +172,12 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
   }
 
   var PluginHub = {
+    listInstalled: function (force) {
+      return call("pluginCenter.list", { force: !!force }).then(function (d) {
+        var arr = (d && d.plugins) || [];
+        return arr.filter(function (p) { return p && p.installed && p.moduleId; });
+      });
+    },
     activeModuleId: function () {
       try { return Settings.get("activePluginId", "") || ""; } catch (_) { return ""; }
     },
@@ -179,6 +217,9 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
     if (window.HomeCache) { HomeCache.cats = null; HomeCache.source = null; HomeCache.data = {}; }
     var pages = { home: 1, category: 1, discover: 1, search: 1 };
     if (!window.Router || !Array.isArray(Router.stack)) return;
+    // Capture visibility BEFORE clearing cur.root (otherwise current page never re-renders!)
+    var cur = Router.current;
+    var curShouldRender = !!(cur && pages[cur.page] && cur.root && cur.root.isConnected && !document.body.classList.contains("player-open"));
     for (var i = 0; i < Router.stack.length; i++) {
       var e = Router.stack[i];
       if (!e || !pages[e.page]) continue;
@@ -190,8 +231,19 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
         if (!isPluginActive) e.params.category = "";
       }
     }
-    var cur = Router.current;
-    if (cur && pages[cur.page] && cur.root && cur.root.isConnected && !document.body.classList.contains("player-open")) {
+    try {
+      if (typeof mainTabs !== "undefined" && mainTabs) {
+        Object.keys(pages).forEach(function (pk) {
+          var me = mainTabs[pk];
+          if (!me) return;
+          if (me.root) { try { me.root.__alive = false; } catch (_) {} me.root = null; }
+          me.params = Object.assign({}, me.params || {});
+          if (targetSource && pk === "home") me.params.source = targetSource; else delete me.params.source;
+          if (!isPluginActive) me.params.category = "";
+        });
+      }
+    } catch (_) {}
+    if (curShouldRender) {
       try { Router.render(cur, true); } catch (_) {}
     }
   }
@@ -219,24 +271,80 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
   /* -------------------- Plugin Center Page -------------------- */
   var lastPageData = null;
 
+  function needsBridge(p) {
+    return !!(p && (p.needsBridge || p.exclusive));
+  }
+
   Pages.pluginCenter = function (root) {
     injectStyle();
     root.__alive = true;
+    root.classList.add("plugin-center-page");
     root.innerHTML =
-      '<div class="topbar ph-topbar"><button type="button" class="icon-btn ph-back-btn" id="ph-back" aria-label="返回" title="返回">' + safeIcon("back") + '</button><span class="topbar-title">插件中心</span><span class="sp"></span>' +
+      '<div class="topbar ph-topbar"><button type="button" class="icon-btn ph-back-btn" id="ph-back" aria-label="返回" title="返回">' + safeIcon("back") + '</button><span class="topbar-title ym-dot-title" data-ym-dot="plugin">插件中心</span><span class="sp"></span>' +
       '<div style="display:flex;align-items:center;gap:8px;padding-right:10px">' +
       '<button type="button" class="ph-btn ghost sm" id="ph-import">本地导入</button>' +
-      '<button type="button" class="ph-btn soft sm" id="ph-check-upd">检查更新</button>' +
-      '</div></div>' +
+      '<button type="button" class="ph-btn soft sm" id="ph-check-upd" data-ym-dot="plugin">检查更新</button>' +
+      '</div>' +
+      '<button type="button" class="icon-btn ph-top-menu-btn" id="ph-top-menu" aria-label="菜单" title="菜单">' +
+      '<svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>' +
+      '</button></div>' +
       '<div class="ph-wrap" id="ph-body">' +
         '<div id="ph-hero"></div>' +
-        '<div id="ph-bridge"></div>' +
         '<div class="ph-sec-head"><div class="ph-sec-title"><span>在线插件</span><span class="ph-tag ex" id="ph-mode-tag">专属视频源</span></div>' +
         '<button type="button" class="ph-btn ghost sm" id="ph-refresh">刷新列表</button></div>' +
+        '<div class="ph-type-tabs" id="ph-type-tabs" role="tablist" aria-label="插件分类" style="display:none"></div>' +
         '<div class="ph-grid" id="ph-grid"><div class="ph-sk"></div><div class="ph-sk"></div></div>' +
       '</div>';
 
     var listEl = root.querySelector("#ph-grid");
+    var typeTabsEl = root.querySelector("#ph-type-tabs");
+    var onlineTypeFilter = "全部";
+
+    if (!document.getElementById("ph-type-tab-style")) {
+      var ts = document.createElement("style");
+      ts.id = "ph-type-tab-style";
+      ts.textContent =
+        ".ph-type-tabs{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:4px 2px 12px;margin-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}" +
+        ".ph-type-tabs::-webkit-scrollbar{display:none}" +
+        ".ph-type-pill{flex:none;padding:7px 16px;border-radius:18px;border:1px solid var(--border, rgba(128,128,128,.18));background:var(--surface);color:var(--text2, var(--text));font-size:13px;font-weight:600;cursor:pointer;transition:all .18s;white-space:nowrap}" +
+        ".ph-type-pill.on{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 4px 12px rgba(0,0,0,.12)}";
+      document.head.appendChild(ts);
+    }
+
+    function typeListOf(data) {
+      var tl = (data && Array.isArray(data.typeList) && data.typeList.length) ? data.typeList : ["漫画", "视频", "直播", "小说"];
+      var out = ["全部"];
+      tl.forEach(function (t) {
+        t = String(t || "").trim();
+        if (t && t !== "全部" && out.indexOf(t) === -1) out.push(t);
+      });
+      return out;
+    }
+    function matchOnlineType(p) {
+      if (onlineTypeFilter === "全部") return true;
+      return String(p && p.type || "").trim() === onlineTypeFilter;
+    }
+    function renderTypeTabs(data) {
+      var tabs = typeListOf(data);
+      if (tabs.indexOf(onlineTypeFilter) === -1) onlineTypeFilter = "全部";
+      typeTabsEl.style.display = "flex";
+      typeTabsEl.innerHTML = "";
+      tabs.forEach(function (t) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "ph-type-pill" + (onlineTypeFilter === t ? " on" : "");
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(onlineTypeFilter === t));
+        b.setAttribute("data-type-tab", t);
+        b.textContent = t;
+        b.onclick = function () {
+          if (onlineTypeFilter === t) return;
+          onlineTypeFilter = t;
+          if (lastPageData) { renderTypeTabs(lastPageData); renderCards(lastPageData); }
+        };
+        typeTabsEl.appendChild(b);
+      });
+    }
     var heroEl = root.querySelector("#ph-hero");
     var bridgeEl = root.querySelector("#ph-bridge");
     var bridgePollTimer = 0;
@@ -264,24 +372,45 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       }
     }
 
+    function bridgeShouldShow() {
+      var d = lastPageData || {};
+      if (d.hasBridgePlugin === true) return true;
+      if (d.hasBridgePlugin === false) return false;
+      return !!(d.activePluginId && (d.plugins || []).some(function (p) { return p.active && needsBridge(p); }));
+    }
+    var lastBridgeState = null;
+    var bridgeModalBody = null;
+    var bridgeModalTimer = 0;
+    var bridgeModalSh = null;
+    var topMenuEl = null;
+    var topMenuCloser = null;
+
     function renderBridge(st) {
-      if (!st) return;
+      if (st) lastBridgeState = st;
+      if (bridgeEl) { bridgeEl.innerHTML = ""; bridgeEl.style.display = "none"; }
+      if (bridgeModalBody && bridgeModalBody.isConnected && st) paintBridgeModal(st);
+    }
+
+    function paintBridgeModal(st) {
+      if (!bridgeModalBody || !bridgeModalBody.isConnected) return;
       var running = !!st.running, starting = !!st.starting;
       var dotCls = running ? "on" : (starting ? "busy" : "");
       var statusTxt = running ? "运行中" : (starting ? "正在启动…" : "未启动");
       var addr = (st.host || "127.0.0.1") + ":" + (st.port || 18877);
-      var subHint = st.canAutoStart === false
-        ? (running ? "手机已连接电脑上的红果桥接服务" : "手机端需连接电脑端的红果服务后才能加载插件内容")
-        : (running ? (st.message || "本机红果服务运行正常，插件内容直接由本机加载") : "在本设备直接运行红果服务（无需连接电脑）；启用插件或下次打开软件时会自动启动");
-      bridgeEl.innerHTML = '<div class="ph-card">' +
+      var isPhoneConn = st.canAutoStart === false;
+      var subHint = isPhoneConn
+        ? (running ? "手机已连接电脑上的本地桥接服务" : "手机端需连接电脑端的桥接服务后才能加载插件内容")
+        : (running ? (st.message || "本机桥接服务运行正常，插件内容直接由本机加载") : "在本设备直接运行桥接服务；启用插件或下次打开软件时会自动启动");
+      bridgeModalBody.innerHTML =
+        '<div class="ph-bridge-modal-card">' +
         '<div class="ph-card-head"><div class="ph-badge alt" style="font-size:18px">' + safeIcon("wifi") + '</div>' +
-        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + (st.canAutoStart === false ? "电脑红果服务连接" : "红果本地桥接服务") + '</span>' +
+        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + (isPhoneConn ? "电脑桥接服务连接" : "本地桥接服务") + '</span>' +
         '<span class="ph-tag ' + (running ? "use" : "ex") + '">' + statusTxt + '</span></div>' +
         '<div class="ph-desc" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">' +
         '<span class="ph-dot ' + dotCls + '"></span><span>服务地址 ' + esc(addr) + '</span></div>' +
         '<div class="ph-desc" style="margin-top:4px">' + esc(subHint) + '</div></div></div>' +
         '<div class="ph-actions">' +
-        (st.canAutoStart === false
+        (isPhoneConn
           ? '<button type="button" class="ph-btn primary sm" data-b="cfg">连接电脑服务</button><button type="button" class="ph-btn soft sm" data-b="paste">粘贴配对信息</button>' +
             (running || st.customUrl ? '<button type="button" class="ph-btn ghost sm" data-b="testConn">测试连接</button>' : '')
           : '<button type="button" class="ph-btn primary sm" data-b="start">' + (running ? "重启服务" : "启动服务") + '</button>' +
@@ -290,42 +419,136 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
             '<button type="button" class="ph-btn ghost sm" data-b="cfg">连接设置</button>') +
         '</div></div>';
 
-      function bindB(sel, fn) { var btn = bridgeEl.querySelector(sel); if (btn) btn.onclick = fn; }
-      function pollBridgeUntilReady() {
+      function bindB(sel, fn) { var btn = bridgeModalBody.querySelector(sel); if (btn) btn.onclick = fn; }
+      function pollUntilReady() {
         var tries = 0;
-        clearInterval(bridgePollTimer);
-        bridgePollTimer = setInterval(function () {
-          if (!alive()) { clearInterval(bridgePollTimer); return; }
+        clearInterval(bridgeModalTimer);
+        bridgeModalTimer = setInterval(function () {
+          if (!bridgeModalBody || !bridgeModalBody.isConnected) { clearInterval(bridgeModalTimer); return; }
           tries++;
           call("pluginCenter.bridgeState").then(function (s3) {
-            if (!alive()) return;
-            renderBridge(s3);
-            if (s3.running || tries > 90) clearInterval(bridgePollTimer);
+            if (!bridgeModalBody || !bridgeModalBody.isConnected) return;
+            lastBridgeState = s3;
+            paintBridgeModal(s3);
+            if (s3.running || tries > 30) clearInterval(bridgeModalTimer);
           }).catch(function () {});
-        }, 2000);
+        }, 800);
       }
       bindB('[data-b="start"]', function () {
-        var b = bridgeEl.querySelector('[data-b="start"]');
+        var b = bridgeModalBody.querySelector('[data-b="start"]');
         if (b) { b.textContent = "正在启动…"; b.disabled = true; }
         call("pluginCenter.bridgeStart").then(function (s2) {
-          renderBridge(s2);
-          pollBridgeUntilReady();
-        }).catch(function () { renderBridge(st); });
+          lastBridgeState = s2;
+          paintBridgeModal(s2);
+          pollUntilReady();
+        }).catch(function (e) { paintBridgeModal(st); toast(e && e.message ? e.message : "启动失败"); });
       });
-      bindB('[data-b="stop"]', function () { call("pluginCenter.bridgeStop").then(function (s2) { renderBridge(s2); }).catch(function () {}); });
+      bindB('[data-b="stop"]', function () {
+        call("pluginCenter.bridgeStop").then(function (s2) { lastBridgeState = s2; paintBridgeModal(s2); }).catch(function () {});
+      });
       bindB('[data-b="pair"]', function () { openPairingModal(); });
       bindB('[data-b="cfg"]', function () { openBridgeConfig(st); });
       bindB('[data-b="paste"]', function () { openPastePairModal(); });
       bindB('[data-b="testConn"]', function () {
-        var btn = bridgeEl.querySelector('[data-b="testConn"]');
+        var btn = bridgeModalBody.querySelector('[data-b="testConn"]');
         if (btn) { btn.disabled = true; btn.textContent = "检测中…"; }
         call("pluginCenter.bridgeState").then(function (s2) {
-          if (!alive()) return;
-          renderBridge(s2);
-          var m = document.getElementById("ph-bridge");
-          if (m) { var d = m.querySelector(".ph-card"); if (d) d.style.boxShadow = s2.running ? "0 0 0 2px rgba(24,178,107,.35)" : "0 0 0 2px rgba(239,83,80,.3)"; }
+          if (!bridgeModalBody || !bridgeModalBody.isConnected) return;
+          lastBridgeState = s2;
+          paintBridgeModal(s2);
+          var card = bridgeModalBody.querySelector(".ph-bridge-modal-card");
+          if (card) { card.style.boxShadow = s2.running ? "0 0 0 2px rgba(24,178,107,.35)" : "0 0 0 2px rgba(239,83,80,.3)"; card.style.borderRadius = "14px"; }
         }).catch(function () {});
       });
+    }
+
+    function openBridgeModal() {
+      closeTopMenu();
+      injectStyle();
+      bridgeModalBody = el('<div class="ph-bridge-modal"></div>');
+      bridgeModalSh = sheet({
+        title: "本地桥接服务",
+        body: bridgeModalBody,
+        center: true,
+        unanchored: true,
+        onClose: function () {
+          clearInterval(bridgeModalTimer);
+          bridgeModalBody = null;
+          bridgeModalSh = null;
+        }
+      });
+      if (lastBridgeState) paintBridgeModal(lastBridgeState);
+      else bridgeModalBody.innerHTML = '<div class="ps-note" style="padding:18px 0">正在获取服务状态…</div>';
+      var pollCount = 0;
+      function refreshOnce() {
+        if (!bridgeModalBody || !bridgeModalBody.isConnected) { clearInterval(bridgeModalTimer); return; }
+        call("pluginCenter.bridgeState").then(function (s) {
+          if (!bridgeModalBody || !bridgeModalBody.isConnected) return;
+          lastBridgeState = s;
+          paintBridgeModal(s);
+        }).catch(function () {});
+      }
+      refreshOnce();
+      clearInterval(bridgeModalTimer);
+      bridgeModalTimer = setInterval(function () {
+        pollCount++;
+        if (pollCount > 120 || !bridgeModalBody || !bridgeModalBody.isConnected) { clearInterval(bridgeModalTimer); return; }
+        refreshOnce();
+      }, 2000);
+    }
+
+    function closeTopMenu() {
+      if (topMenuEl) { try { topMenuEl.remove(); } catch (_) {} topMenuEl = null; }
+      if (topMenuCloser && typeof Overlays !== "undefined") {
+        var idx = Overlays.indexOf(topMenuCloser);
+        if (idx >= 0) Overlays.splice(idx, 1);
+      }
+      if (topMenuCloser) { var c = topMenuCloser; topMenuCloser = null; if (c.__cleanup) c.__cleanup(); }
+    }
+
+    function openTopMenu() {
+      if (topMenuEl) { closeTopMenu(); return; }
+      injectStyle();
+      var anchor = root.querySelector("#ph-top-menu");
+      if (!anchor) return;
+      var r = anchor.getBoundingClientRect();
+      var menu = el('<div class="ph-drop-menu" role="menu"></div>');
+      var st = lastBridgeState || {};
+      var dotCls = st.running ? "on" : (st.starting ? "busy" : "");
+      menu.innerHTML = '<button type="button" class="ph-drop-item" role="menuitem" data-m="bridge">' +
+        '<span class="ph-dot ' + dotCls + '"></span><span>本地桥接服务</span><span class="ph-drop-arrow">›</span></button>';
+      document.body.appendChild(menu);
+      var mw = menu.offsetWidth || 212;
+      var left = Math.max(10, Math.min(window.innerWidth - mw - 10, r.right - mw));
+      var top = Math.min(window.innerHeight - 90, r.bottom + 6);
+      menu.style.left = left + "px";
+      menu.style.top = top + "px";
+      topMenuEl = menu;
+
+      function onDoc(e) {
+        if (!menu.isConnected) { cleanupDoc(); return; }
+        if (!menu.contains(e.target) && !(anchor && anchor.contains(e.target))) closeTopMenu();
+      }
+      function cleanupDoc() { document.removeEventListener("click", onDoc, true); document.removeEventListener("touchstart", onDoc, true); }
+      var closer = function () { closeTopMenu(); };
+      closer.__cleanup = cleanupDoc;
+      topMenuCloser = closer;
+      setTimeout(function () { document.addEventListener("click", onDoc, true); document.addEventListener("touchstart", onDoc, true); }, 0);
+      if (typeof Overlays !== "undefined") Overlays.push(closer);
+
+      menu.querySelector('[data-m="bridge"]').onclick = function (e) {
+        e.stopPropagation();
+        closeTopMenu();
+        openBridgeModal();
+      };
+      // Fetch fresh bridge status to update menu dot live
+      call("pluginCenter.bridgeState").then(function (s) {
+        lastBridgeState = s;
+        if (topMenuEl === menu && menu.isConnected) {
+          var dot = menu.querySelector(".ph-dot");
+          if (dot) dot.className = "ph-dot " + (s && s.running ? "on" : (s && s.starting ? "busy" : ""));
+        }
+      }).catch(function () {});
     }
 
     function parsePairText(raw) {
@@ -544,7 +767,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
           if (p.updateAvailable) mainRow += '<button type="button" class="ph-btn warn" data-pact="download">更新</button>';
         }
         bodyHtml = '<div class="ph-actions" style="display:block">' + '<div class="ph-main-row">' + mainRow + '</div>' +
-          '<div class="ph-sub-actions"><span class="ph-local-ver">' + (p.installed ? ('本地 v' + esc(p.localVersion || p.version || "1.0.0") + (p.updateAvailable ? ' · 有新版本 v' + esc(p.version) : '')) : '尚未安装') + '</span>' +
+          '<div class="ph-sub-actions"><span class="ph-local-ver">' + (p.installed ? ('本地 v' + esc(p.localVersion || p.version || "1.0.0") + (p.updateAvailable ? ' · 有新版本 v' + esc(p.version) : (p.localOnly ? ' · 本地导入' : ''))) : '尚未安装') + '</span>' +
           '<span class="ph-sub-right">' +
           (p.installed ? '<button type="button" class="ph-btn ph-uninstall-btn" data-pact="uninstall" title="卸载此插件">' + trashSmallSvg() + '<span>卸载插件</span></button>' : '') +
           '<button type="button" class="ph-menu-btn" data-pact="menu" aria-label="更多操作">⋮</button></span></div></div>';
@@ -552,7 +775,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
 
       return '<div class="ph-card" data-card-key="' + esc(p.key) + '">' +
         '<div class="ph-card-head"><div class="ph-badge">' + esc((p.title || "插").slice(0, 1)) + '</div>' +
-        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + titleEsc + '</span>' + tags + '</div>' +
+        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + titleEsc + '</span>' + (p.updateAvailable && !(p.task && (p.task.status === "downloading" || p.task.status === "installing" || p.task.status === "queued")) ? '<i class="ym-upd-dot ph-card-dot" title="有新版可更新"></i>' : '') + tags + '</div>' +
         '<div class="ph-desc">' + esc(p.desc || "优幕专属视频源插件") + '</div></div>' +
         '</div><div class="ph-card-foot">' + bodyHtml + '</div></div>';
     }
@@ -569,7 +792,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
           if (act === "cancel") { call("pluginCenter.cancel", { key: p.key }); return; }
           if (act === "activate") {
             btn.disabled = true; btn.textContent = "正在启用…";
-            launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || "hongguo" }); }, p.title || "插件");
+            launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || (p.exclusive ? "hongguo" : "") }); }, p.title || "插件", needsBridge(p));
             return;
           }
           if (act === "uninstall") {
@@ -589,7 +812,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
         b.onclick = function () { sh.close(); fn(); };
         list.appendChild(b);
       }
-      if (p.installed && !p.active) item("启用并使用此插件", "", function () { launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || "hongguo" }); }, p.title); });
+      if (p.installed && !p.active) item("启用并使用此插件", "", function () { launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || (p.exclusive ? "hongguo" : "") }); }, p.title, needsBridge(p)); });
       if (p.installed) item(p.updateAvailable ? "下载更新 (v" + p.version + ")" : "重新下载安装", "", function () { call("pluginCenter.download", { key: p.key, activate: false }); });
       if (p.active) item("停用并恢复原视频源", "", function () { doDeactivatePlugin(null); });
       if (p.installed) item("卸载此插件", "danger", function () { confirmUninstall(p); });
@@ -601,14 +824,14 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       var isAct = !!p.active;
       var cb = el('<div>' +
         '<div style="font-size:13.5px;line-height:1.7;color:var(--text);margin-bottom:6px">确定卸载「<b>' + esc(p.title || "此插件") + '</b>」吗？</div>' +
-        '<div class="ph-desc">' + (isAct ? '该插件当前正在使用。卸载后会<b style="color:#ef5350">自动停止本地桥接服务并恢复你原来的视频源</b>，然后删除本地插件文件。' : '卸载将删除本地插件文件，不影响你已经保存的历史记录与收藏。') + '</div>' +
+        '<div class="ph-desc">' + (isAct ? (needsBridge(p) ? '该插件当前正在使用。卸载后会<b style="color:#ef5350">自动停止本地桥接服务并恢复你原来的视频源</b>，然后删除本地插件文件。' : '该插件当前正在使用。卸载后会<b style="color:#ef5350">自动恢复你原来的视频源</b>，然后删除本地插件文件。') : '卸载将删除本地插件文件，不影响你已经保存的历史记录与收藏。') + '</div>' +
         '<div class="ph-modal-btns"><button type="button" class="ph-btn ghost" data-a="no">取消</button><button type="button" class="ph-btn danger-solid" data-a="yes">确认卸载</button></div></div>');
       var dsh = sheet({ title: "卸载插件确认", body: cb, center: true });
       cb.querySelector('[data-a="no"]').onclick = function () { dsh.close(); };
       cb.querySelector('[data-a="yes"]').onclick = function () {
         var yesBtn = cb.querySelector('[data-a="yes"]');
         yesBtn.disabled = true; yesBtn.textContent = "正在卸载…";
-        call("pluginCenter.uninstall", { key: p.key, moduleId: p.moduleId || "hongguo" }).then(function (res) {
+        call("pluginCenter.uninstall", { key: p.key, moduleId: p.moduleId || (p.exclusive ? "hongguo" : "") }).then(function (res) {
           var wasCurPlugin = res && res.moduleId && (Settings.get("currentSource", "") === res.moduleId || isAct);
           if (wasCurPlugin || (res && res.moduleId && Settings.get("activePluginId", "") === res.moduleId)) {
             applyPluginRestored((res && typeof res.restoredSource === "string") ? res.restoredSource : "", { force: true });
@@ -624,74 +847,115 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       };
     }
 
-    function launchPluginWithService(activateFn, title) {
-      var body = el('<div style="padding:10px 4px 14px"><div class="ph-spin-ring"></div>' +
-        '<div class="ph-launch-title">正在准备「' + esc(title || "红果短剧") + '」运行服务</div>' +
-        '<div class="ph-launch-sub" id="lp-sub">正在安装专属适配器并拉起本地服务…</div></div>');
-      var sh = sheet({ title: "启动插件服务", body: body, center: true, dismissable: false });
-      var sub = body.querySelector("#lp-sub");
-      var done = false, timer = 0;
-      function finish(goHome) {
-        if (done) return; done = true;
-        clearInterval(timer);
-        rebuildSourcePages(Settings.get("currentSource", ""), true);
-        sh.close();
-        if (goHome) Router.reset("home", { category: "" });
-        if (alive()) loadList(true);
+    function launchPluginWithService(activateFn, title, needBridge) {
+      var label = title || "插件";
+      // Non-bridge plugins (e.g. HaniMu) activate directly without any service modal or polling.
+      if (!needBridge) {
+        try { window.HomeStartupSnapshot = null; window.HomeNeedsRefresh = true; if (window.HomeCache) { HomeCache.cats = null; HomeCache.data = {}; } if (typeof invalidateSourceHome === "function") invalidateSourceHome(); } catch (_) {}
+        return activateFn().then(function (res) {
+          var mid = (res && typeof res === "object" && res.moduleId) || "";
+          toast("已启用「" + label + "」");
+          try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+          return { ok: true, moduleId: mid };
+        }).catch(function (e) {
+          toast("启用失败：" + (e && e.message || "未知错误"));
+          throw e;
+        });
       }
+      var finished = false;
+      var body = el('<div>' +
+        '<div class="ph-guide-box" style="text-align:center;padding:14px 12px"><span class="ph-dot busy" style="display:inline-block;margin-right:8px"></span><span id="lp-step">正在启用「' + esc(label) + '」并启动本地服务…</span></div>' +
+        '<div class="ph-desc" style="margin-top:10px">服务就绪后会自动进入首页；你也可以点“后台继续”直接进入首页，服务将在后台继续启动。</div>' +
+        '<div class="ph-modal-btns"><button type="button" class="ph-btn ghost" data-a="bg">后台继续</button></div></div>');
+      var sh = sheet({ title: "启动插件服务", body: body, center: true, dismissable: true });
+      function goHomeBg() {
+        if (finished) return;
+        finished = true;
+        clearInterval(timer); clearTimeout(capTimer);
+        sh.close();
+        try { window.HomeStartupSnapshot = null; } catch (_) {}
+        toast("本地服务正在后台继续启动，正在打开首页");
+        try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+      }
+      body.querySelector('[data-a="bg"]').onclick = goHomeBg;
+      var timer = 0, capTimer = 0;
       activateFn().then(function () {
-        if (done) return;
-        if (sub) sub.textContent = "插件已启用，正在启动本地桥接服务并检测连接…";
+        if (finished) return;
+        var stepEl = body.querySelector("#lp-step");
+        if (stepEl) stepEl.textContent = "正在检测「" + label + "」服务状态…";
         var tries = 0;
         timer = setInterval(function () {
-          if (done) { clearInterval(timer); return; }
+          if (finished) { clearInterval(timer); return; }
           tries++;
           call("pluginCenter.bridgeState").then(function (st) {
-            if (done) return;
+            if (finished) return;
             if (st && st.running) {
-              if (sub) sub.textContent = "服务已就绪，正在进入首页…";
-              setTimeout(function () { finish(true); }, 350);
-            } else if (tries >= 22) {
-              if (sub) sub.textContent = "服务仍在后台准备，已为你进入首页，稍后自动加载…";
-              setTimeout(function () { finish(true); }, 600);
+              finished = true;
+              clearInterval(timer); clearTimeout(capTimer);
+              sh.close();
+              try { window.HomeStartupSnapshot = null; } catch (_) {}
+              try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+            } else if (tries > 40) {
+              goHomeBg();
             }
-          }).catch(function () { if (tries >= 22) finish(true); });
-        }, 1000);
+          }).catch(function () {});
+        }, 600);
+        capTimer = setTimeout(goHomeBg, 15000);
       }).catch(function (e) {
-        if (done) return;
-        clearInterval(timer);
-        done = true;
-        setTimeout(function () { sh.close(); toast(e.message || "启用失败"); if (alive()) loadList(false); }, 60);
+        if (finished) return;
+        finished = true;
+        clearInterval(timer); clearTimeout(capTimer);
+        sh.close();
+        toast("启用失败：" + (e && e.message || "未知错误"));
+        try { loadList(false); } catch (_) {}
       });
+      return new Promise(function () {});
     }
 
     function refreshOneCard(p) {
       if (!alive()) return;
       var old = listEl.querySelector('[data-card-key="' + p.key + '"]');
+      if (!matchOnlineType(p)) {
+        if (old) old.remove();
+        return;
+      }
       var tmp = el(cardHtml(p));
       if (old) old.replaceWith(tmp); else listEl.appendChild(tmp);
       bindCardActions(tmp, p);
     }
 
     function renderCards(data) {
-      var plugins = data.plugins || [];
+      renderTypeTabs(data);
+      var all = data.plugins || [];
+      var plugins = onlineTypeFilter === "全部" ? all : all.filter(matchOnlineType);
       if (!plugins.length) {
-        listEl.innerHTML = '<div class="ph-card" style="grid-column:1/-1;text-align:center;color:var(--text3);padding:34px 16px">当前暂无在线插件</div>';
+        var msg = onlineTypeFilter === "全部" ? "当前暂无在线插件" : "「" + esc(onlineTypeFilter) + "」分类下暂无插件";
+        listEl.innerHTML = '<div class="ph-card" style="grid-column:1/-1;text-align:center;color:var(--text3);padding:34px 16px">' + msg + '</div>';
         return;
       }
       listEl.innerHTML = "";
       plugins.forEach(function (p) { refreshOneCard(p); });
     }
 
+    function applyListData(data) {
+      if (!alive() || !data) return;
+      lastPageData = data; if (window.YMUpdateDots) try { YMUpdateDots.setPluginsFromList((data && data.plugins) || []); } catch (_) {}
+      try {
+        window.__pluginBizTypes = window.__pluginBizTypes || {};
+        (data.plugins || []).forEach(function (p) {
+          if (p.moduleId && p.type && ["小说","漫画","直播","视频"].indexOf(p.type) >= 0) window.__pluginBizTypes[p.moduleId] = p.type;
+        });
+      } catch (_) {}
+      try { renderHero(data); } catch (_) {}
+      try { renderBridge(data.bridge); } catch (_) {}
+      renderCards(data);
+      var mt = root.querySelector("#ph-mode-tag");
+      if (mt) mt.textContent = data.offline ? "离线缓存" : (data.title || "在线插件");
+    }
+    window.__phApplyCatalogData = function (d) { try { if (alive()) applyListData(d); } catch (_) {} };
     function loadList(force) {
       return call("pluginCenter.list", { force: !!force }).then(function (data) {
-        if (!alive()) return;
-        lastPageData = data;
-        try { renderHero(data); } catch (_) {}
-        try { renderBridge(data.bridge); } catch (_) {}
-        renderCards(data);
-        var mt = root.querySelector("#ph-mode-tag");
-        if (mt) mt.textContent = data.offline ? "离线缓存" : (data.title || "在线插件");
+        applyListData(data);
       }).catch(function (e) {
         if (!alive()) return;
         listEl.innerHTML = "";
@@ -703,26 +967,205 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       loadList(force);
     }
 
+    function syncBizTypesMap() {
+      return call("pluginCenter.moduleTypes", {}).then(function (m) {
+        if (m && typeof m === "object") window.__pluginBizTypes = Object.assign(window.__pluginBizTypes || {}, m);
+        return m;
+      }).catch(function () { return null; });
+    }
+
+    // Pure-JS ZIP central directory scan (no decompression needed) for real stage progress
+    function scanZipEntries(base64) {
+      var bin = atob(base64), n = bin.length, bytes = new Uint8Array(n);
+      for (var i = 0; i < n; i++) bytes[i] = bin.charCodeAt(i);
+      function u16(o) { return bytes[o] | (bytes[o + 1] << 8); }
+      function u32(o) { return (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0; }
+      var eocd = -1, start = Math.max(0, n - 65557);
+      for (var j = n - 22; j >= start; j--) {
+        if (u32(j) === 0x06054b50) { eocd = j; break; }
+      }
+      var info = { size: n, count: 0, names: [], uncompressed: 0, hasManifest: false, hasMain: false };
+      if (eocd < 0) return info;
+      var count = u16(eocd + 10), ptr = u32(eocd + 16);
+      for (var k = 0; k < count && ptr + 46 <= n; k++) {
+        if (u32(ptr) !== 0x02014b50) break;
+        var fnLen = u16(ptr + 28), exLen = u16(ptr + 30), cmLen = u16(ptr + 32);
+        var uncomp = u32(ptr + 24);
+        var name = "";
+        for (var m = 0; m < fnLen; m++) name += String.fromCharCode(bytes[ptr + 46 + m]);
+        try { name = decodeURIComponent(escape(name)); } catch (_) {}
+        info.count++;
+        info.uncompressed += uncomp;
+        if (info.names.length < 8) info.names.push(name);
+        if (/(^|\/)manifest\.json$/i.test(name)) info.hasManifest = true;
+        if (/(^|\/)main\.js$/i.test(name)) info.hasMain = true;
+        ptr += 46 + fnLen + exLen + cmLen;
+      }
+      return info;
+    }
+
+    function importProgressModal(fileName, fileSizeText) {
+      var stages = [
+        { t: "读取本地插件包", s: "读取文件字节并校验大小" },
+        { t: "解析插件包结构", s: "扫描 ZIP 目录与 manifest.json 清单" },
+        { t: "安装并写入模块库", s: "解压规则脚本并注册视频源/扩展源" },
+        { t: "启用插件并同步数据", s: "启用模块、同步类型标签并刷新列表" }
+      ];
+      var body = el('<div class="imp-box" style="padding:4px 2px 2px">' +
+        '<style>' +
+          '.imp-pct-row{display:flex;align-items:baseline;justify-content:space-between;margin:2px 0 8px}' +
+          '.imp-pct{font-size:28px;font-weight:800;color:var(--primary,#f5c518);font-variant-numeric:tabular-nums}' +
+          '.imp-file{font-size:12.5px;color:var(--text2);word-break:break-all;margin-bottom:12px;line-height:1.5}' +
+          '.imp-track{height:9px;border-radius:99px;background:var(--surface2,rgba(128,128,128,.14));overflow:hidden;margin-bottom:8px}' +
+          '.imp-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#f5c518,#ffd95e);transition:width .22s ease}' +
+          '.imp-now{font-size:13px;font-weight:600;color:var(--text);margin-bottom:12px;min-height:18px}' +
+          '.imp-steps{display:flex;flex-direction:column;gap:9px}' +
+          '.imp-step{display:flex;align-items:center;gap:10px;padding:10px 11px;border-radius:12px;background:var(--surface2,rgba(128,128,128,.07));opacity:.55;transition:opacity .2s,background .2s}' +
+          '.imp-step.act{opacity:1;background:rgba(245,197,24,.11)}' +
+          '.imp-step.done{opacity:1}' +
+          '.imp-ic{width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:none;background:rgba(128,128,128,.18);color:var(--text2)}' +
+          '.imp-step.act .imp-ic{background:transparent;border:2px solid rgba(245,197,24,.25);border-top-color:#f5c518;width:18px;height:18px;animation:impSpin .8s linear infinite}' +
+          '.imp-step.done .imp-ic{background:#f5c518;color:#222}' +
+          '@keyframes impSpin{to{transform:rotate(360deg)}}' +
+          '.imp-st-t{font-size:12.5px;font-weight:600;color:var(--text)}' +
+          '.imp-st-s{font-size:11px;color:var(--text2);margin-top:2px}' +
+          '.imp-err{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(255,80,80,.12);color:#e5484d;font-size:12px;line-height:1.5;word-break:break-word;display:none}' +
+          '.imp-foot{margin-top:16px;display:flex;justify-content:flex-end;gap:10px}' +
+        '</style>' +
+        '<div class="imp-pct-row"><span class="imp-pct" id="imp-pct">0%</span><span style="font-size:11.5px;color:var(--text2)" id="imp-badge">准备中</span></div>' +
+        '<div class="imp-track"><div class="imp-fill" id="imp-fill"></div></div>' +
+        '<div class="imp-file" id="imp-file"></div>' +
+        '<div class="imp-now" id="imp-now"></div>' +
+        '<div class="imp-steps" id="imp-steps"></div>' +
+        '<div class="imp-err" id="imp-err"></div>' +
+        '<div class="imp-foot" id="imp-foot" style="display:none"><button type="button" class="ph-btn soft" id="imp-close-btn">关闭</button></div>' +
+        '</div>');
+      body.querySelector("#imp-file").textContent = (fileName || "plugin.zip") + (fileSizeText ? " · " + fileSizeText : "");
+      var sh = sheet({ title: "正在导入插件", body: body, center: true, dismissable: false });
+      var pct = 0, curStage = -1, animTimer = 0;
+      function setPct(p) {
+        pct = Math.max(pct, Math.min(100, Math.round(p)));
+        var f = body.querySelector("#imp-fill"), t = body.querySelector("#imp-pct");
+        if (f) f.style.width = pct + "%";
+        if (t) t.textContent = pct + "%";
+      }
+      function drawStage(si) {
+        curStage = si;
+        var box = body.querySelector("#imp-steps");
+        if (!box) return;
+        box.innerHTML = "";
+        stages.forEach(function (st, i) {
+          var cls = i < si ? "done" : (i === si ? "act" : "");
+          var ic = i < si ? "✓" : (i > si ? String(i + 1) : "");
+          box.innerHTML += '<div class="imp-step ' + cls + '"><span class="imp-ic">' + ic + '</span><div><div class="imp-st-t">' + st.t + '</div><div class="imp-st-s">' + st.s + '</div></div></div>';
+        });
+        var nowEl = body.querySelector("#imp-now");
+        if (nowEl && si < stages.length) nowEl.textContent = "当前步骤：" + stages[si].t;
+      }
+      function animateRange(from, to, durMs) {
+        clearInterval(animTimer);
+        var t0 = Date.now();
+        animTimer = setInterval(function () {
+          var r = Math.min(1, (Date.now() - t0) / durMs);
+          setPct(from + (to - from) * (r * (2 - r)));
+          if (r >= 1) clearInterval(animTimer);
+        }, 40);
+      }
+      setPct(6); drawStage(0);
+      return {
+        close: function () { clearInterval(animTimer); sh.close(); },
+        stage1Done: function (scan) {
+          drawStage(0); setPct(22);
+          var ft = body.querySelector("#imp-file");
+          if (ft && scan) ft.textContent = (fileName || "plugin.zip") + " · 包大小 " + fileSizeText + " · 共 " + scan.count + " 个文件";
+          drawStage(1);
+          animateRange(22, 42, 260);
+        },
+        stage2Done: function (scan) {
+          clearInterval(animTimer);
+          setPct(46); drawStage(2);
+          var st = body.querySelectorAll(".imp-st-s");
+          if (st[1] && scan) st[1].textContent = "清单校验通过（含 manifest.json" + (scan.hasMain ? " 与 main.js" : "") + "）";
+          var badge = body.querySelector("#imp-badge"); if (badge) badge.textContent = "安装中";
+          animateRange(46, 83, 3600);
+        },
+        stage3Done: function (label) {
+          clearInterval(animTimer);
+          setPct(88); drawStage(3);
+          var badge = body.querySelector("#imp-badge"); if (badge) badge.textContent = "即将完成";
+          animateRange(88, 97, 500);
+        },
+        finish: function (titleText) {
+          clearInterval(animTimer);
+          setPct(100); drawStage(4);
+          var nowEl = body.querySelector("#imp-now"); if (nowEl) nowEl.textContent = "导入完成：" + (titleText || fileName || "插件");
+          var badge = body.querySelector("#imp-badge"); if (badge) badge.textContent = "已完成 ✓";
+          body.querySelectorAll(".imp-step").forEach(function (s) { s.className = "imp-step done"; var ic = s.querySelector(".imp-ic"); if (ic) { ic.textContent = "✓"; } });
+          var self = this;
+          setTimeout(function () { self.close(); }, 750);
+        },
+        fail: function (msg) {
+          clearInterval(animTimer);
+          var nowEl = body.querySelector("#imp-now"); if (nowEl) nowEl.textContent = "插件导入未完成";
+          var badge = body.querySelector("#imp-badge"); if (badge) badge.textContent = "失败";
+          var e = body.querySelector("#imp-err"); if (e) { e.style.display = "block"; e.textContent = String(msg || "未知错误"); }
+          var f = body.querySelector("#imp-foot"); if (f) f.style.display = "flex";
+          var cb = body.querySelector("#imp-close-btn"); if (cb) cb.onclick = function () { sh.close(); };
+        }
+      };
+    }
+
     function importLocalZip() {
       pickFile(".zip,application/zip,application/x-zip-compressed", false, {}).then(function (f) {
         if (!f || !f.base64) return;
-        var body = el('<div style="padding:6px 0 2px;text-align:center;color:var(--text2);font-size:13px">正在安装本地插件包并合并专属运行组件…</div>');
-        var sh = sheet({ title: "安装本地插件", body: body, center: true });
-        call("pluginCenter.installLocal", { base64: f.base64, name: f.name || "plugin.zip" }).then(function () {
-          sh.close();
-          Settings.set("activePluginId", "hongguo");
-          Settings.set("currentSource", "hongguo");
-          try { window.HomeStartupSnapshot = null; } catch (_) {}
-          loadList(true);
-        }).catch(function (e) {
-          sh.close();
-          toast(e.message || "插件安装失败");
-        });
-      }).catch(function () {});
+        var sizeKb = Math.max(1, Math.round((f.base64.length * 0.75) / 1024));
+        var sizeTxt = sizeKb >= 1024 ? (sizeKb / 1024).toFixed(2) + " MB" : sizeKb + " KB";
+        var prog = importProgressModal(f.name || "plugin.zip", sizeTxt);
+        setTimeout(function () {
+          var scan;
+          try { scan = scanZipEntries(f.base64); }
+          catch (e) { prog.fail("插件包读取失败：" + (e.message || e)); return; }
+          prog.stage1Done(scan);
+          setTimeout(function () {
+            if (!scan.count || !scan.hasManifest) {
+              prog.fail("所选 ZIP 压缩包内未找到 manifest.json，请选择有效的优幕插件包（.zip）。");
+              return;
+            }
+            prog.stage2Done(scan);
+            call("pluginCenter.installLocal", { base64: f.base64, name: f.name || "plugin.zip" }).then(function (res) {
+              prog.stage3Done();
+              var mid = res && res.moduleId || "";
+              if (mid) {
+                Settings.set("activePluginId", mid);
+                Settings.set("currentSource", mid);
+                if (res.bizType || res.type) {
+                  window.__pluginBizTypes = window.__pluginBizTypes || {};
+                  window.__pluginBizTypes[mid] = res.bizType || res.type;
+                }
+              }
+              try { window.HomeStartupSnapshot = null; } catch (_) {}
+              syncBizTypesMap().then(function () {
+                loadList(true);
+                prog.finish((res && res.title) || f.name || "本地插件");
+                toast("已导入并启用插件");
+              });
+            }).catch(function (e) {
+              prog.fail(e && e.message ? e.message : String(e || "插件安装失败"));
+            });
+          }, 320);
+        }, 60);
+      }).catch(function (e) {
+        if (e && e.message && e.message !== "cancelled" && e.message !== "canceled") toast("文件选择取消或失败：" + e.message);
+      });
     }
 
     var backBtn = root.querySelector("#ph-back");
-    if (backBtn) backBtn.onclick = function () { try { Router.back(); } catch (_) { try { Router.reset("settings"); } catch (__) {} } };
+    if (backBtn) backBtn.style.display = "none";
+    root.__resume = function () {
+      if (!alive()) return;
+      if (Date.now() - (root.__lastForceAt || 0) > 60000) { root.__lastForceAt = Date.now(); loadList(true); }
+      else loadList(false);
+    };
     root.querySelector("#ph-import").onclick = importLocalZip;
     root.querySelector("#ph-refresh").onclick = function () { reload(true); };
     root.querySelector("#ph-check-upd").onclick = function () { PluginHub.checkUpdates(true); };
@@ -748,7 +1191,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       if (ev.status === "done" || ev.status === "cancelled") {
         call("pluginCenter.list", { force: false }).then(function (data) {
           if (!alive()) return;
-          lastPageData = data;
+          lastPageData = data; if (window.YMUpdateDots) try { YMUpdateDots.setPluginsFromList((data && data.plugins) || []); } catch (_) {}
           renderHero(data); renderBridge(data.bridge); renderCards(data);
         });
         return;
@@ -761,21 +1204,61 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       var prevRunning = lastPageData && lastPageData.bridge && lastPageData.bridge.running;
       if (lastPageData) lastPageData.bridge = st;
       // Avoid resetting buttons while user hovers/operates menu inside bridge card
-      if (!bridgeEl.contains(document.activeElement) || bridgeEl.querySelector("input")) renderBridge(st);
+      if (!bridgeEl || !bridgeEl.contains(document.activeElement) || bridgeEl.querySelector("input")) renderBridge(st);
       else if (prevRunning !== st.running) renderBridge(st);
     });
     Events.on("pluginActivated", function () {
       if (alive()) loadList(false);
     });
+    Events.on("pluginUpdatedList", function () {
+      if (alive()) loadList(false);
+    });
 
     window.__phReloadList = function (force) { if (alive()) return loadList(force); return Promise.resolve(); };
-    loadList(false);
+    if (bridgeEl) bridgeEl.style.display = "none";
+    var topMenuBtn = root.querySelector("#ph-top-menu");
+    if (topMenuBtn) topMenuBtn.onclick = function (e) { e.stopPropagation(); openTopMenu(); };
+    // Always fetch fresh JSON catalog from remote link on entering plugin center (non-destructive background refresh).
+    if (window.__phBootCatalog && window.__phBootCatalog.data) applyListData(window.__phBootCatalog.data);
+    root.__lastForceAt = Date.now();
+    loadList(true).then(function () { root.__lastForceApplied = true; });
+    if (window.__phBootCatalog && window.__phBootCatalog.promise) {
+      window.__phBootCatalog.promise.then(function (d) {
+        if (d && alive() && !root.__lastForceApplied) applyListData(d);
+      }).catch(function () {});
+    }
   };
+
+  /* -------------------- Startup forced catalog fetch (every app launch) -------------------- */
+  var bootCat = { started: false, promise: null, data: null, at: 0 };
+  window.__phBootCatalog = bootCat;
+  function startBootCatalogFetch() {
+    if (bootCat.promise) return bootCat.promise;
+    bootCat.started = true;
+    bootCat.promise = call("pluginCenter.list", { force: true }).then(function (data) {
+      bootCat.data = data || null;
+      bootCat.at = Date.now();
+      try { if (window.YMUpdateDots && data) YMUpdateDots.setPluginsFromList(data.plugins || []); } catch (_) {}
+      try { if (window.__phApplyCatalogData) window.__phApplyCatalogData(data); } catch (_) {}
+      return data;
+    }).catch(function (e) {
+      bootCat.promise = null;
+      throw e;
+    });
+    return bootCat.promise;
+  }
+  bootCat.run = startBootCatalogFetch;
+  setTimeout(function () {
+    try { startBootCatalogFetch().catch(function () {}); } catch (_) {}
+  }, 800);
+  setTimeout(function () {
+    try { if (!bootCat.data) startBootCatalogFetch().catch(function () {}); } catch (_) {}
+  }, 3500);
 
   /* -------------------- Global Plugin Update Prompt -------------------- */
   var updateModalBusy = false;
   PluginHub.checkUpdates = function (manual) {
-    call("pluginCenter.updates").then(function (res) {
+    call("pluginCenter.updates").then(function (res) { if (window.YMUpdateDots && res && Array.isArray(res.updates)) try { YMUpdateDots.setPluginsFromUpdateList(res.updates); } catch (_) {}
       var list = (res && res.updates) || [];
       if (!manual) list = list.filter(function (u) { return u.active; });
       if (!list.length) {
@@ -881,25 +1364,47 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
     var mid = PluginHub.activeModuleId();
     if (!mid) return false;
     root.__alive = true;
-    root.classList.add("category-page");
+    root.classList.add("category-page", "phg-page");
+    try { var __cleanPhGrid = function () { root.dataset.gridCustom = "no"; root.dataset.gridGeometry = "no"; root.dataset.gridMode = "grid"; delete root.dataset.gridColumns; }; __cleanPhGrid(); setTimeout(__cleanPhGrid, 80); setTimeout(__cleanPhGrid, 500); } catch (_) {}
     root.style.display = "flex";
     root.style.flexDirection = "column";
+    root.style.height = "100%";
+    root.style.overflow = "hidden";
     var title = mid === "hongguo" ? "红果短剧" : mid;
 
     root.innerHTML =
       '<div class="topbar"><span class="topbar-title">分类</span><span class="sp"></span><span class="phg-topbar-sub" style="margin-right:12px">' + esc(title) + '</span></div>' +
+      '<div class="phg-scroll" id="phg-scroll">' +
       '<div class="phg-main-tabs"><div class="phg-seg" role="tablist">' +
       '<button type="button" data-m="cat" class="on">分类</button>' +
       '<button type="button" data-m="rank" class="on2">榜单</button></div></div>' +
       '<div class="phg-chips" id="phg-chips"></div>' +
       '<div class="phg-filters" id="phg-filters"></div>' +
       '<div class="phg-grid-wrap" id="phg-wrap"><div class="card-grid phg-grid" id="phg-grid"></div>' +
-      '<div class="phg-more" id="phg-more"></div></div>';
+      '<div class="phg-more" id="phg-more"></div></div></div>';
 
     var st = {
       mode: "cat", cats: [], cat: "", filters: {}, rankList: [], rankCat: "",
       page: 1, items: [], hasMore: false, loading: false, req: 0
     };
+    var catsReady = false;
+    function showCatSkeleton() {
+      var box = root.querySelector("#phg-chips");
+      if (!box) return;
+      box.innerHTML = "";
+      for (var i = 0; i < 5; i++) box.appendChild(el('<div class="sk phg-sk-chip"></div>'));
+    }
+    function showGridSkeleton(n) {
+      var g = root.querySelector("#phg-grid");
+      if (!g) return;
+      var h = "";
+      for (var i = 0; i < (n || 10); i++) h += '<div class="phg-sk-item"><div class="sk sk-cover"></div><div class="sk sk-line" style="width:85%"></div><div class="sk sk-line" style="width:55%"></div></div>';
+      g.innerHTML = h;
+      var moreEl = root.querySelector("#phg-more");
+      if (moreEl) moreEl.innerHTML = '<span class="ph-desc">正在加载…</span>';
+    }
+    showCatSkeleton();
+    showGridSkeleton(10);
 
     function topCats() {
       return st.cats.filter(function (c) { return !c.parentId; });
@@ -907,6 +1412,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
 
     function drawChips() {
       var box = root.querySelector("#phg-chips");
+      if (!catsReady) { showCatSkeleton(); return; }
       box.innerHTML = "";
       if (st.mode === "cat") {
         var arr = topCats().filter(function (c) { return c.id !== "rank"; });
@@ -956,7 +1462,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
     }
 
     function load(reset) {
-      if (st.loading) return;
+      if (st.loading && !reset) return;
       if (!reset && !st.hasMore) return;
       st.loading = true;
       var myReq = ++st.req;
@@ -964,10 +1470,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       var moreEl = root.querySelector("#phg-more");
       if (reset) {
         st.page = 1; st.items = [];
-        var g0 = root.querySelector("#phg-grid");
-        g0.innerHTML = "";
-        for (var i = 0; i < 9; i++) g0.appendChild(el('<div class="ph-sk" style="height:230px"></div>'));
-        moreEl.innerHTML = "";
+        showGridSkeleton(10);
       } else {
         moreEl.innerHTML = '<span class="ph-desc">正在加载更多…</span>';
       }
@@ -985,6 +1488,8 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
           items.forEach(function (d) { g.appendChild(dramaCard(d, mid)); });
         }
         st.items = st.items.concat(items);
+        st._netTries = 0;
+        if (window.TV && typeof window.TV.reconcile === "function") setTimeout(function () { try { window.TV.reconcile(); } catch (_) {} }, 80);
         if (st.hasMore) {
           st.page += 1;
           moreEl.innerHTML = "";
@@ -992,12 +1497,12 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
           mb.onclick = function () { load(false); };
           moreEl.appendChild(mb);
           // Also auto-load on scroll to bottom
-          if (!root.querySelector("#phg-wrap").dataset.autoBound) {
-            var wrap = root.querySelector("#phg-wrap");
-            wrap.dataset.autoBound = "1";
-            wrap.addEventListener("scroll", function () {
+          if (!root.querySelector("#phg-scroll").dataset.autoBound) {
+            var scroller = root.querySelector("#phg-scroll");
+            scroller.dataset.autoBound = "1";
+            scroller.addEventListener("scroll", function () {
               if (st.loading || !st.hasMore) return;
-              if (wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 160) load(false);
+              if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 180) load(false);
             }, { passive: true });
           }
         } else {
@@ -1007,7 +1512,16 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
         if (!root.__alive || myReq !== st.req) return;
         st.loading = false;
         var g = root.querySelector("#phg-grid");
+        if (reset && !st.items.length) {
+          st._netTries = (st._netTries || 0) + 1;
+          if (st._netTries < 3) {
+            setTimeout(function () { if (root.__alive && myReq === st.req) load(true); }, 700 * st._netTries);
+            moreEl.innerHTML = '<span class="ph-desc">网络波动，正在自动重试…</span>';
+            return;
+          }
+        }
         if (!st.items.length) {
+          st._netTries = 0;
           g.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px 14px"><div class="ph-desc" style="margin-bottom:12px">加载失败：' + esc(e.message || "网络错误") + '</div></div>';
           var rb = el('<button type="button" class="ph-btn primary sm">点击重试</button>');
           rb.style.margin = "0 auto";
@@ -1029,26 +1543,47 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       };
     });
 
-    call("source.categories", { source: mid, force: false }).then(function (cats) {
-      if (!root.__alive) return;
-      var arr = Array.isArray(cats) ? cats : (cats && cats.items) || [];
-      st.cats = arr;
-      st.rankList = arr.filter(function (c) { return c.parentId === "rank" || String(c.id).indexOf("rank:") === 0; });
-      if (!st.rankList.length) st.rankList = [{ id: "rank", name: "热播榜" }];
-      st.rankCat = String(st.rankList[0].id);
-      var tops = topCats().filter(function (c) { return c.id !== "rank"; });
-      st.cat = tops.length ? String(tops[0].id) : "";
-      drawChips(); drawFilters(); load(true);
-    }).catch(function (e) {
-      if (!root.__alive) return;
-      root.querySelector("#phg-grid").innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px;color:var(--text3)">分类加载失败：' + esc(e.message || "") + '</div>';
-    });
+    var catReqGen = 0;
+    function loadCategories() {
+      var myCatReq = ++catReqGen;
+      showCatSkeleton();
+      showGridSkeleton(10);
+      st.loading = false;
+      call("source.categories", { source: mid, force: false }).then(function (cats) {
+        if (!root.__alive || myCatReq !== catReqGen) return;
+        var arr = Array.isArray(cats) ? cats : (cats && cats.items) || [];
+        st.cats = arr;
+        st._catLoadTries = 0;
+        catsReady = true;
+        st.rankList = arr.filter(function (c) { return c.parentId === "rank" || String(c.id).indexOf("rank:") === 0; });
+        if (!st.rankList.length) st.rankList = [{ id: "rank", name: "热播榜" }];
+        st.rankCat = String(st.rankList[0].id);
+        var tops = topCats().filter(function (c) { return c.id !== "rank"; });
+        st.cat = tops.length ? String(tops[0].id) : "";
+        drawChips(); drawFilters(); load(true);
+      }).catch(function (e) {
+        if (!root.__alive || myCatReq !== catReqGen) return;
+        st._catLoadTries = (st._catLoadTries || 0) + 1;
+        if (st._catLoadTries < 4) {
+          setTimeout(function () { if (root.__alive && myCatReq === catReqGen) loadCategories(); }, 750 * st._catLoadTries);
+          return;
+        }
+        catsReady = true;
+        drawChips();
+        var g = root.querySelector("#phg-grid");
+        g.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px 14px;color:var(--text3)"><div style="margin-bottom:12px">分类加载失败：' + esc(e.message || "") + '</div><button type="button" class="ph-btn primary sm phg-retry-cats">点击重试</button></div>';
+        var rb = root.querySelector(".phg-retry-cats");
+        if (rb) rb.onclick = function () { loadCategories(); };
+      });
+    }
+    loadCategories();
     return true;
   };
 
   /* -------------------- Global Lifecycle Events -------------------- */
   Events.on("pluginActivated", function (d) {
     d = d || {};
+    try { window.HomeStartupSnapshot = null; window.HomeNeedsRefresh = true; if (window.HomeCache) { HomeCache.cats = null; HomeCache.data = {}; } if (typeof invalidateSourceHome === "function") invalidateSourceHome(); } catch (_) {}
     var mid = d.moduleId || "";
     try {
       if (mid) {
@@ -1063,7 +1598,7 @@ body.plugin-active .v3-cat-bar .tab, body.plugin-active .catalog-nav .tab { flex
       } else {
         applyPluginRestored(typeof d.restoredSource === "string" ? d.restoredSource : (Settings.get("currentSource", "") || ""));
       }
-      Events.fire("homeSoftDirty", {});
+      Events.fire("homeSoftDirty", { fromSwitch: true });
       Events.fire("tvboxChanged", { fromSwitch: true });
     } catch (_) {}
   });
