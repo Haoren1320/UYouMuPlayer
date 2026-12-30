@@ -445,7 +445,7 @@ Player.mount = function (root, params) {
         var stateCode = Number(s.state) || 3;
         var fNow = Number(s.frames) || 0;
         var posAdv = sess._lastPollPos != null && pos > sess._lastPollPos + 0.04;
-        var moving = posAdv;
+        var moving = posAdv || (sess._lastPollFrames != null && fNow > sess._lastPollFrames);
         if (!isPaused && stateCode !== 4 && !moving) sess._stillTicks = (sess._stillTicks || 0) + 1;
         else sess._stillTicks = 0;
         sess._lastPollFrames = fNow; sess._lastPollPos = pos;
@@ -453,7 +453,7 @@ Player.mount = function (root, params) {
         if (gotFirst) sess.gotFirstFrame = true;
         var inSeek = !!(sess.seekGuardUntil && Date.now() < sess.seekGuardUntil);
         var startupBuf = !gotFirst && (Date.now() - sess.openedAt < 28000);
-        var nativeBuf = liveSess ? (!gotFirst && (Date.now() - sess.openedAt < 20000)) : (!!s.buffering || inSeek || startupBuf || (gotFirst && sess._stillTicks >= 3 && !isPaused));
+        var nativeBuf = liveSess ? (!gotFirst && (Date.now() - sess.openedAt < 20000)) : (!!s.buffering || inSeek || startupBuf || (gotFirst && sess._stillTicks >= (sess.localFile ? 20 : 15) && !isPaused));
         if (gotFirst || !startupBuf) st.transitioning = false;
         var effState = nativeBuf ? 2 : stateCode;
         var outPaused = liveSess ? !!s.paused : (isPaused || stateCode === 4);
@@ -489,6 +489,7 @@ Player.mount = function (root, params) {
     st._kernelGateMsg = ""; st.transitioning = true; setLoading(true);
     var gen = ++nativeGeneration;
     var sess = {
+      id: 0, kernel: kernel, gen: gen, localFile: /^(file:\/\/|\/\/|[a-zA-Z]:[\\/])/.test(String(url || "")) || !!(media && (media.cached || media.localFile)),
       id: 0, kernel: kernel, gen: gen, pixelFormat: kernel === "mpv" ? "rgba" : "bgra",
       closed: false, openedAt: Date.now(), aspect: st.aspect, framesDrawn: 0
     };
@@ -1981,7 +1982,7 @@ Player.mount = function (root, params) {
       if(!desktop&&(engine==="exo"||engine==="ijk")){
         native=true;nativeState={paused:false,rate:st.mediaKind==="live"?1:st.speed};nativeGeneration=Date.now()*1000+attachId;
         document.body.classList.add("native-video");document.documentElement.classList.add("native-video");resizeCanvases();
-        nativeCommand("open",Object.assign(nativeRect(),{url:url,hls:prepared.hls,dash:isDashPre,decoder:preferredDecoderMode(),generation:nativeGeneration,engine:engine,renderView:preferredRenderView(),ijkCache:engine==="ijk"&&!local&&!prepared.hls&&preferredIjkCache()})).catch(function(e){if(!st.destroyed&&attachId===st.attachId){if(!restoreWebAfterFallback(e.message)){closeNative();failLine(e.message);}}});
+        var _nCred=(media&&media.credentials)||{};var _nH=Object.assign({},(params.liveMedia&&params.liveMedia.headers)||{},(media&&media.headers)||{});var _nRef=_nCred.referer||(media&&media.referer)||(media&&media.refererUrl)||"";var _nUa=_nCred.userAgent||(media&&media.userAgent)||_nH["User-Agent"]||_nH["user-agent"]||"";nativeCommand("open",Object.assign(nativeRect(),{url:url,hls:prepared.hls,dash:isDashPre,decoder:preferredDecoderMode(),generation:nativeGeneration,engine:engine,renderView:preferredRenderView(),ijkCache:engine==="ijk"&&!local&&!prepared.hls&&preferredIjkCache(),headers:_nH,referer:_nRef,userAgent:_nUa,cookie:_nCred.cookie||"",origin:_nCred.origin||""})).catch(function(e){if(!st.destroyed&&attachId===st.attachId){if(!restoreWebAfterFallback(e.message)){closeNative();failLine(e.message);}}});
         return;
       }
       var selected=desktop&&overrideEngine!=="webDefault"?WindowsKernel.selection():"default", isDash=dashMedia(media), HlsCtor=WindowsKernel.builtin();
@@ -2618,7 +2619,7 @@ Player.mount = function (root, params) {
     $("c-fs").innerHTML = icon(st.fs ? "fsExit" : "fullscreen");
     if (!desktop) {
       call("device.fullscreen", { on: st.fs }).catch(function () {});
-      if(st.fs)orientFullscreen();else{st.orientation=null;ppage.classList.remove("fs-vertical");call("device.orientation",{mode:"portrait"}).catch(function(){});}
+      if(st.fs)orientFullscreen();else{st.orientation=null;ppage.classList.remove("fs-vertical");call("device.orientation",{mode:"restore"}).catch(function(){});}
     } else {
       call("device.fullscreen", { on: st.fs }).catch(function () {});
       if(st.fs)orientFullscreen();else ppage.classList.remove("fs-vertical");
@@ -2816,9 +2817,9 @@ Player.mount = function (root, params) {
       call("device.brightness", { reset: true }).catch(function () {});
       if (st.fs) {
         call("device.fullscreen", { on: false }).catch(function () {});
-        call("device.orientation", { mode: "portrait" }).catch(function () {});
+        call("device.orientation", { mode: "restore" }).catch(function () {});
       } else {
-        call("device.orientation", { mode: "portrait" }).catch(function () {});
+        call("device.orientation", { mode: "restore" }).catch(function () {});
       }
     } else if (st.fs) {
       call("device.fullscreen", { on: false }).catch(function () {});

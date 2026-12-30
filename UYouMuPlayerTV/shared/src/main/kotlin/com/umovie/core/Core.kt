@@ -50,6 +50,8 @@ class Core(dataDir: File, val platformName: String) {
     private val pluginCenter = PluginCenterManager(store, modules, bridgeManager) { ev, data -> runCatching { eventSink?.invoke(ev, data.toString()) } }
 
     init {
+        cloudBackup.pluginCenter = pluginCenter
+        cloudBackup.onProgress = { ev -> runCatching { eventSink?.invoke("cloudBackupProgress", ev.toString()) } }
         bridgeManager.androidNodeResolver = { logvar.androidNode }
         bridgeManager.androidAbiResolver = { logvar.androidAbi }
         proxy.start()
@@ -68,6 +70,91 @@ class Core(dataDir: File, val platformName: String) {
     fun discoverAppleCast(candidates:JSONArray):JSONArray { require(platformName=="macos");return dlna.discoverApple(candidates) }
     fun stopLan(){lan.close();watch.close()}
     fun stopLanUi(){lan.detach(true);watch.close()}
+
+    private fun cleanMetaText(s: String): String {
+        if (!s.contains("[a") && !s.contains("[ / a]")) return s
+        var out = Regex("\\[a\\s*=\\s*[^\\]]*\\]\\s*([^\\[\\]]*?)\\s*\\[\\s*/\\s*a\\s*\\]").replace(s) { m -> m.groupValues[1] }
+        out = out.replace(Regex("\\[a\\s*=[^\\]]*\\]"), "").replace(Regex("\\[\\s*/\\s*a\\s*\\]"), "").replace(Regex("\\[/?\\s*a\\s*\\]"), "")
+        return out.replace(Regex("\\s{2,}"), " ").trim()
+    }
+
+    private fun cleanMediaMetaString(key: String, raw: String): String {
+        var s = cleanMetaText(raw)
+        if (s.contains("专辑：") && (key == "vod_director" || key == "director" || key == "author" || key == "artist")) {
+            val idx = s.indexOf("专辑：")
+            val head = s.substring(0, idx).replace(Regex("^(艺人|歌手|作者|演员)[:：]\\s*"), "").trim(' ', '/', '、', '·')
+            return head.ifBlank { s }
+        }
+        s = s.replace(Regex("^(艺人|歌手)[:：]\\s*"), "")
+        if (s.length > 220) s = s.take(220)
+        return s
+    }
+
+    private val nativeSpiderLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    private fun callTvboxGuarded(p: JSONObject): Any {
+        val api = p.optString("api")
+        val kind = p.optString("kind")
+        if (api.contains("Amns") || kind.equals("so", ignoreCase = true)) {
+            val key = p.optString("jarUrl", p.optString("spider")) + "|" + api + "|" + p.optString("action")
+            val lk = nativeSpiderLocks.computeIfAbsent(key) { Any() }
+            return synchronized(lk) { tvboxEngine.call(p) }
+        }
+        return tvboxEngine.call(p)
+    }
+        private fun customUiModuleId(p: JSONObject): String {
+        val direct = p.optString("id").trim()
+        if (direct.isNotEmpty()) return direct
+        val st = store.settings()
+        val cs = st.optString("currentSource").trim()
+        val ap = st.optString("activePluginId").trim()
+        // 1) 当前源本身就是启用了自定义 UI 的插件模块，直接命中（不依赖额外标记匹配）
+        if (cs.isNotEmpty() && customUiInfoFor(cs, true) != null) return cs
+        // 2) 后端激活插件 activePluginId 指向带 UI 插件，且当前源未明确切到普通规则源时，回退到激活插件 UI
+        if (ap.isNotEmpty() && customUiInfoFor(ap, true) != null) {
+            if (cs.isEmpty() || cs == ap || pluginCenter.isPluginManagedSource(cs)) return ap
+            // TVBOX 虚拟源切换若未清掉 activePluginId（旧版本残留），仍以激活的带 UI 插件为准
+            if (cs.startsWith("tvbox:")) return ap
+        }
+        return ""
+    }
+
+    private fun customUiInfoFor(mid: String, allowDisabled: Boolean = false): JSONObject? {
+        if (mid.isBlank()) return null
+        val mf = modules.manifest(mid) ?: return null
+        if (!allowDisabled && store.obj("modules-meta.json").optJSONObject("enabled")?.optBoolean(mid, true) == false) return null
+        val dir = PluginUiSupport.moduleDir(store, mid) ?: return null
+        val meta = PluginUiSupport.meta(dir, mf, pluginCenter.bizTypeForModule(mid)) ?: return null
+        return meta.put("moduleId", mid)
+    }
+
+    private fun cleanTvboxResult(r: Any?): Any? {
+        when (r) {
+            is JSONObject -> {
+                for (k in r.keys()) {
+                    val v = r.opt(k)
+                    if (v is String) {
+                        if (k in listOf("vod_director", "vod_actor", "vod_author", "vod_album", "vod_content", "vod_des", "vod_name", "vod_remarks", "director", "actors", "author", "artist", "album", "desc", "description", "title", "name")) {
+                            val cleaned = cleanMediaMetaString(k, v)
+                            if (k == "vod_director" && cleaned != cleanMetaText(v) && v.contains("专辑")) {
+                                val idx = v.indexOf("专辑")
+                                // keep album name in vod_album when absent
+                                if (!r.has("vod_album")) {
+                                    val alb = cleanMetaText(v).substringAfter("专辑：", "").trim()
+                                    if (alb.isNotBlank()) r.put("vod_album", alb.take(120))
+                                }
+                            }
+                            r.put(k, cleaned)
+                        } else if (v.contains("[a=")) {
+                            r.put(k, cleanMetaText(v))
+                        }
+                    } else if (v is JSONObject || v is JSONArray) cleanTvboxResult(v)
+                }
+            }
+            is JSONArray -> for (i in 0 until r.length()) { val v = r.opt(i); if (v is JSONObject || v is JSONArray) cleanTvboxResult(v) }
+        }
+        return r
+    }
+
     fun hasBackgroundWork()=downloads.hasActive()||lan.cacheActive()
     fun close(){runCatching{pluginCenter.close()};runCatching{bridgeManager.shutdownBridge()};logvar.close();lan.close();watch.close();dlna.close();downloads.close();proxy.close()}
 
@@ -179,11 +266,45 @@ class Core(dataDir: File, val platformName: String) {
             "downloads.add" -> return downloads.add(p)
             "downloads.action" -> return downloads.action(p)
             "downloads.play" -> return downloads.play(p.getString("id"))
+            "source.switch" -> {
+                val id = p.optString("id").trim()
+                if (id.isBlank()) throw IllegalArgumentException("目标源不能为空")
+                val prevCs = store.settings().optString("currentSource", "")
+                val prevAp = store.settings().optString("activePluginId", "")
+                val isPlg = if (p.has("isPlugin") && !p.isNull("isPlugin")) p.optBoolean("isPlugin", false) else pluginCenter.isPluginManagedSource(id)
+                store.updateSettings { st ->
+                    st.put("currentSource", id)
+                    if (isPlg) {
+                        st.put("activePluginId", id)
+                        if (prevCs.isNotBlank() && prevCs != id && !pluginCenter.isPluginManagedSource(prevCs)) {
+                            st.put("prevSourceBeforePlugin", prevCs)
+                            st.put("lastNonPluginSource", prevCs)
+                        }
+                    } else {
+                        st.put("activePluginId", "")
+                        st.put("lastNonPluginSource", id)
+                    }
+                }
+                runCatching { if (modules.manifest(id) != null && !modules.isEnabled(id)) modules.setEnabled(id, true) }
+                val mfT = modules.manifest(id)
+                if (isPlg && (id == "hongguo" || mfT?.optString("bridgeManaged") == "hongguo" || mfT?.optBoolean("youmuExclusive", false) == true)) {
+                    runCatching { bridgeManager.startAsync() }
+                }
+                runCatching { eventSink?.invoke("sourceChanged", JSONObject().put("source", id).put("currentSource", id).put("activePluginId", store.settings().optString("activePluginId")).toString()) }
+                return JSONObject().put("ok", true).put("currentSource", id).put("activePluginId", store.settings().optString("activePluginId"))
+            }
             "settings.set" -> {
                 val key=p.optString("key");val value=p.opt("value")
                 store.setSetting(key, value)
-                if (key == "currentSource" && value is String && value.isNotBlank() && !pluginCenter.isPluginManagedSource(value)) {
-                    store.setSetting("lastNonPluginSource", value)
+                if (key == "currentSource" && value is String && value.isNotBlank()) {
+                    if (pluginCenter.isPluginManagedSource(value)) {
+                        store.setSetting("activePluginId", value)
+                        runCatching { if (modules.manifest(value) != null) modules.setEnabled(value, true) }
+                    } else {
+                        store.setSetting("lastNonPluginSource", value)
+                        if (store.settings().optString("activePluginId", "").isNotBlank()) store.setSetting("activePluginId", "")
+                        runCatching { if (modules.manifest(value) != null && !modules.isEnabled(value)) modules.setEnabled(value, true) }
+                    }
                 }
                 remoteApp.noteUserThemeSetting(key, value)
                 if(key=="downloadThreads")downloads.pump()
@@ -232,7 +353,18 @@ class Core(dataDir: File, val platformName: String) {
             "category.filters" -> return CategoryCatalog.filters()
             "category.list" -> return CategoryCatalog.list(p)
             "index.list" -> return modules.indexWithState(true)
-            "modules.list" -> return modules.installed()
+            "modules.list" -> {
+                val arr = modules.installed()
+                val outArr = org.json.JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val cp = org.json.JSONObject(o.toString())
+                    cp.put("pluginManaged", runCatching { pluginCenter.isPluginManagedSource(cp.optString("id")) }.getOrDefault(false))
+                    cp.put("customUi", runCatching { customUiInfoFor(cp.optString("id")) != null }.getOrDefault(false))
+                    outArr.put(cp)
+                }
+                return outArr
+            }
             "modules.installUrl" -> return modules.installUrl(p.optString("url"))
             "modules.importBundle" -> return modules.importBundle(Compat.b64Decode(p.getString("base64")))
             "modules.installZip" -> {
@@ -250,10 +382,66 @@ class Core(dataDir: File, val platformName: String) {
             "pluginCenter.resume" -> { pluginCenter.resume(p.optString("key")); return true }
             "pluginCenter.cancel" -> { pluginCenter.cancel(p.optString("key")); return true }
             "pluginCenter.clearTask" -> { pluginCenter.clearTask(p.optString("key")); return true }
-            "pluginCenter.activate" -> { val mid = p.optString("moduleId"); pluginCenter.activate(mid); return JSONObject().put("ok", true).put("moduleId", mid).put("needsBridge", pluginCenter.needsBridgeFor(mid)) }
+            "pluginCenter.activate" -> { val mid = p.optString("moduleId").ifBlank { p.optString("id") }; pluginCenter.activate(mid); return JSONObject().put("ok", true).put("moduleId", mid).put("needsBridge", pluginCenter.needsBridgeFor(mid)) }
             "pluginCenter.deactivate" -> return pluginCenter.deactivate()
             "pluginCenter.uninstall" -> return pluginCenter.uninstall(p.optString("key"), p.optString("moduleId"))
-            "pluginCenter.installLocal" -> return pluginCenter.installLocal(p.optString("base64"), p.optString("name"))
+            "pluginCenter.installLocal" -> return pluginCenter.installLocal(p.optString("base64"), p.optString("name"), p.optBoolean("activate", true))
+                        "pluginCustomUi.status" -> {
+                val directId = p.optString("id").trim()
+                val mid = if (directId.isNotEmpty()) directId else customUiModuleId(p)
+                val info = customUiInfoFor(mid, true) ?: JSONObject().put("enabled", false)
+                info.put("currentSource", store.settings().optString("currentSource"))
+                info.put("activeModuleId", store.settings().optString("activePluginId"))
+                return info
+            }
+            "pluginCustomUi.info" -> { val did = p.optString("id").trim(); return customUiInfoFor(if (did.isNotEmpty()) did else customUiModuleId(p), true) ?: JSONObject().put("enabled", false) }
+            "pluginCustomUi.html" -> {
+                val mid = customUiModuleId(p)
+                val info = customUiInfoFor(mid, true) ?: throw IllegalStateException("该插件没有自定义 UI 布局")
+                val dir = PluginUiSupport.moduleDir(store, mid) ?: throw IllegalStateException("插件目录不存在")
+                val entry = info.optString("entry", "ui/index.html")
+                val reqPage = p.optString("page").trim()
+                val rel = if (reqPage.isNotEmpty()) reqPage else entry
+                val html = PluginUiSupport.readHtmlInline(dir, rel)
+                return JSONObject().put("html", html).put("entry", rel).put("moduleId", mid).put("title", info.optString("title"))
+            }
+            "pluginCustomUi.call" -> {
+                val mid = p.optString("id").trim().ifEmpty { customUiModuleId(p) }
+                customUiInfoFor(mid, true) ?: throw IllegalStateException("该插件没有自定义 UI 布局")
+                val fn = p.optString("fn").trim()
+                require(Regex("^[A-Za-z_$][A-Za-z0-9_$]{0,48}$").matches(fn)) { "非法的插件函数名" }
+                val args = p.optJSONArray("args") ?: JSONArray()
+                return runtime.callResult(mid, fn, args, emptySet(), true)
+            }
+            "pluginCustomUi.asset" -> {
+                val mid = p.optString("id").trim().ifEmpty { customUiModuleId(p) }
+                val dir = PluginUiSupport.moduleDir(store, mid) ?: throw IllegalStateException("插件目录不存在")
+                return PluginUiSupport.readAssetDataUri(dir, p.optString("path")) ?: JSONObject().put("error", "资源不存在")
+            }
+            "pluginCustomUi.proxyImg" -> {
+                val u = p.optString("url").trim()
+                val ref = p.optString("referer").trim().ifEmpty { null }
+                val hs = HashMap<String, String>()
+                p.optJSONObject("headers")?.let { jo -> for (k in jo.keys()) hs[k] = jo.optString(k) }
+                return proxy.urlFor(u, ref, hs) + "&img=1"
+            }
+            "pluginCustomUi.check" -> {
+                val mid = p.optString("id").trim()
+                val mf = modules.manifest(mid) ?: return JSONObject().put("ok", false).put("error", "临时模块不存在")
+                val cu = mf.optJSONObject("customUi") ?: JSONObject()
+                val info = customUiInfoFor(mid)
+                if (!PluginUiSupport.hasCustomUiEnabled(mf) || info == null) return JSONObject().put("ok", false).put("error", "manifest 未声明 customUi（或缺少「UI 布局」标识）或模块内缺少 ui/index.html 自定义 UI 文件")
+                if (!cu.optBoolean("enabled", true)) return JSONObject().put("ok", false).put("error", "manifest.customUi.enabled 被设为 false，请启用自定义 UI")
+                val dir = PluginUiSupport.moduleDir(store, mid)
+                val html = if (dir != null) PluginUiSupport.readHtmlInline(dir, info.optString("entry")) else ""
+                if (html.length < 1500 || (!html.contains("<div") && !html.contains("<section") && !html.contains("<main"))) {
+                    return JSONObject().put("ok", false).put("error", "自定义 UI HTML 内容过于简陋或不完整（仅 " + html.length + " 字符），请编写完整精美的页面布局与交互脚本")
+                }
+                if (cu.optString("type").isBlank() && cu.optString("bizType").isBlank()) {
+                    return JSONObject().put("ok", false).put("error", "manifest.customUi 缺少类型声明 type（如 \"视频\"/\"音乐\"/\"漫画\"/\"小说\" 或其他自定义类型）")
+                }
+                return JSONObject().put("ok", true).put("entry", info.optString("entry")).put("size", html.length).put("contentType", info.optString("contentType")).put("bizType", info.optString("bizType"))
+            }
             "pluginCenter.moduleTypes" -> return pluginCenter.moduleTypes()
             "pluginCenter.bridgeState" -> return bridgeManager.stateJson()
             "pluginCenter.bridgeStart" -> { bridgeManager.startLocalAsync(); return bridgeManager.stateJson() }
@@ -290,12 +478,14 @@ class Core(dataDir: File, val platformName: String) {
 
             "source.categories" -> {
                 val source = p.optString("source")
+                runCatching { if (modules.manifest(source) != null && !modules.isEnabled(source)) modules.setEnabled(source, true) }
                 return callModuleTransientRetry(source, "categories") {
                     runtime.callResult(source, "categories", JSONArray().put(p.optBoolean("force", false)))
                 }
             }
             "source.catalog" -> {
                 val source = p.optString("source")
+                runCatching { if (modules.manifest(source) != null && !modules.isEnabled(source)) modules.setEnabled(source, true) }
                 val catArgs = JSONArray().put(p.optInt("page", 1)).put(p.optString("category")).let { args -> val filters=p.optJSONObject("filters");if(filters!=null&&filters.length()>0)args.put(filters) else args }
                 val catIds = (p.optJSONArray("knownIds") ?: JSONArray()).let { ids -> (0 until minOf(ids.length(), 10000)).map { ids.optString(it) }.toSet() }
                 return callModuleTransientRetry(source, "catalog") {
@@ -304,13 +494,16 @@ class Core(dataDir: File, val platformName: String) {
             }
             "source.search" -> {
                 val source = p.optString("source")
+                runCatching { if (modules.manifest(source) != null && !modules.isEnabled(source)) modules.setEnabled(source, true) }
                 val q = p.optString("query")
                 if (q.isNotBlank()) store.addSearchHistory(q)
                 return runtime.callResult(source, "search", JSONArray().put(p.optInt("page", 1)).put(q))
             }
             "source.detail" -> {
                 val source = p.optString("source")
-                val r = runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")))
+                runCatching { if (modules.manifest(source) != null && !modules.isEnabled(source)) modules.setEnabled(source, true) }
+                val r = runtime.callResult(source, "detail", JSONArray().put(p.optString("sourceId")).put(p.optInt("lineIndex", 0)))
+                cleanTvboxResult(r)
                 return pluginCenter.decorateDetail(r, source)
             }
             "source.comicPages" -> {
@@ -430,7 +623,8 @@ class Core(dataDir: File, val platformName: String) {
             "logvar.episodeStats" -> return logvar.episodeStats(p)
             "logvar.match" -> return logvar.match(p)
             "cloudBackup.status" -> return cloudBackup.status()
-            "cloudBackup.login" -> return cloudBackup.login(p.optString("username"), p.optString("password"))
+            "cloudBackup.login" -> return cloudBackup.login(p.optString("username"), p.optString("password"), p.optString("captcha"))
+            "cloudBackup.loginByCookie" -> return cloudBackup.loginByCookie(p.optString("cookie"))
             "cloudBackup.logout" -> return cloudBackup.logout()
             "cloudBackup.list" -> return cloudBackup.list()
             "cloudBackup.backup" -> return cloudBackup.backup(p.optJSONObject("selected") ?: JSONObject(), p.optBoolean("overwrite", true))
@@ -463,7 +657,7 @@ class Core(dataDir: File, val platformName: String) {
                 return res ?: JSONObject()
             }
 
-            "tvbox.call" -> return tvboxEngine.call(p)
+            "tvbox.call" -> return cleanTvboxResult(callTvboxGuarded(p))
             "tvbox.cookieStatus" -> return tvboxEngine.cookieStatus()
             "tvbox.spGet" -> return tvboxEngine.spGet(p)
             "tvbox.spPut" -> return tvboxEngine.spPut(p)

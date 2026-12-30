@@ -2,7 +2,7 @@ package com.umovie.core
 
 import java.io.File
 
-/** Cross-platform helpers safe on desktop JVM and old Android (API 14+) without java.util.Base64 / java.nio.file.Files. */
+/** Cross-platform helpers safe on old Android (API 21+) and desktop JVM without direct java.util.Base64 / java.nio.file references. */
 object Compat {
     private val b64Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray()
     private val b64Table = IntArray(256) { -1 }.also { t -> for (i in b64Chars.indices) t[b64Chars[i].code] = i }
@@ -31,17 +31,27 @@ object Compat {
         return out.toString()
     }
 
+    fun b64UrlEncode(data: ByteArray): String =
+        b64Encode(data).replace('+', '-').replace('/', '_').trimEnd('=')
+
     fun b64Decode(text: String): ByteArray {
-        val clean = text.replace(Regex("\\s+"), "")
-        val out = ArrayList<Byte>(clean.length * 3 / 4)
+        val clean = StringBuilder(text.length)
+        for (ch in text) {
+            val code = ch.code
+            if (code < 128 && (b64Table[code] >= 0 || ch == '=')) clean.append(ch)
+        }
+        val s = clean.toString()
+        val out = ArrayList<Byte>(s.length * 3 / 4 + 3)
         var i = 0
-        while (i < clean.length) {
-            val c0 = if (i < clean.length) b64Table[clean[i].code and 0xFF] else -1
-            val c1 = if (i + 1 < clean.length) b64Table[clean[i + 1].code and 0xFF] else -1
-            val ch2 = clean.getOrNull(i + 2) ?: '='
-            val ch3 = clean.getOrNull(i + 3) ?: '='
+        while (i + 1 < s.length) {
+            val c0 = b64Table[s[i].code and 0xFF]
+            val c1 = b64Table[s[i + 1].code and 0xFF]
+            val ch2 = s.getOrNull(i + 2) ?: '='
+            val ch3 = s.getOrNull(i + 3) ?: '='
+            if (c0 < 0 || c1 < 0 || ch2 == '=' && ch3 != '=') break
             val c2 = if (ch2 == '=') 0 else b64Table[ch2.code and 0xFF]
             val c3 = if (ch3 == '=') 0 else b64Table[ch3.code and 0xFF]
+            if (c2 < 0 || c3 < 0) break
             val triple = ((c0 and 63) shl 18) or ((c1 and 63) shl 12) or ((c2 and 63) shl 6) or (c3 and 63)
             out.add(((triple ushr 16) and 0xFF).toByte())
             if (ch2 != '=') out.add(((triple ushr 8) and 0xFF).toByte())
@@ -51,20 +61,64 @@ object Compat {
         return out.toByteArray()
     }
 
-    fun createTempDir(parent: File, prefix: String): File {
-        parent.mkdirs()
+    fun b64UrlDecode(text: String): ByteArray {
+        var s = text.trim().replace('-', '+').replace('_', '/')
+        s = s.replace(Regex("\\s+"), "")
+        while (s.length % 4 != 0) s += "="
+        return b64Decode(s)
+    }
+
+    /** Atomic-friendly replace via rename; falls back to copy+delete. Never touches java.nio.file directly. */
+    fun atomicMove(tmp: File, target: File) {
+        target.parentFile?.mkdirs()
         runCatching {
-            val m = Class.forName("java.nio.file.Files").getMethod("createTempDirectory", Class.forName("java.nio.file.Path"), String::class.java, arrayOf<Class<*>?>()::class.java)
-            // Avoid vararg reflection pitfalls; use direct Files API inside guarded try on desktop/API26+.
+            if (tmp.renameTo(target)) return
+            if (target.exists()) {
+                val bak = File(target.parentFile, target.name + ".old_" + System.currentTimeMillis())
+                if (target.renameTo(bak)) {
+                    try {
+                        if (tmp.renameTo(target)) { bak.delete(); return }
+                    } finally { bak.delete() }
+                } else target.delete()
+            }
+            if (tmp.renameTo(target)) return
         }
-        try {
-            return java.nio.file.Files.createTempDirectory(parent.toPath(), prefix).toFile()
-        } catch (_: Throwable) {
-            val f = File(parent, "$prefix${System.currentTimeMillis()}-${(1000..9999).random()}")
-            f.mkdirs()
-            return f
+        tmp.copyTo(target, overwrite = true)
+        tmp.delete()
+    }
+
+    fun moveFile(src: File, dst: File) {
+        dst.parentFile?.mkdirs()
+        if (src.renameTo(dst)) return
+        if (src.isDirectory) {
+            dst.mkdirs()
+            src.listFiles()?.forEach { moveFile(it, File(dst, it.name)) }
+            src.delete()
+        } else {
+            src.copyTo(dst, overwrite = true)
+            src.delete()
         }
     }
+
+    fun createTempDir(parent: File, prefix: String): File {
+        parent.mkdirs()
+        repeat(50) {
+            val f = File(parent, prefix + System.currentTimeMillis() + "_" + (1000..99999).random())
+            if (f.mkdir()) return f
+        }
+        val fallback = File(parent, prefix + System.nanoTime())
+        fallback.mkdirs()
+        return fallback
+    }
+
+    fun createTempFile(parent: File, prefix: String, suffix: String): File {
+        parent.mkdirs()
+        return File.createTempFile(prefix, suffix, parent)
+    }
+
+    fun isSymbolicLink(f: File): Boolean = runCatching {
+        f.exists() && f.canonicalPath != f.absolutePath
+    }.getOrDefault(false)
 
     fun enableModernTls(conn: javax.net.ssl.HttpsURLConnection) {
         runCatching {
@@ -99,24 +153,5 @@ object Compat {
         conn.readTimeout = readMs.coerceIn(2000, 180000)
         for ((k, v) in headers) runCatching { conn.setRequestProperty(k, v) }
         return conn
-    }
-
-    fun b64UrlDecode(text: String): ByteArray {
-        var s = text.replace('-', '+').replace('_', '/')
-        while (s.length % 4 != 0) s += "="
-        return b64Decode(s)
-    }
-
-    fun atomicMove(tmp: File, target: File) {
-        try {
-            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: Throwable) {
-            try {
-                java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: Throwable) {
-                tmp.copyTo(target, overwrite = true)
-                tmp.delete()
-            }
-        }
     }
 }

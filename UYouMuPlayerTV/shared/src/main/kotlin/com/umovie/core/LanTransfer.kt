@@ -110,12 +110,12 @@ internal class LanTransfer(private val store:Store,private val downloads:Downloa
     private fun run(j:Job,fn:()->Unit){try{j.socket.use{it.soTimeout=120000;it.tcpNoDelay=true;fn()}}catch(e:Throwable){j.set("phase" to if(j.cancelled)"cancelled" else "error","message" to if(j.cancelled)"已停止；未确认迁移的原始文件不会删除" else (e.message?:"连接失败").take(400))}finally{j.finished=true;j.closeWatchRelay();synchronized(this){if(job===j&&j.deleted)job=null}}}
     private fun channel(j:Job,sender:Boolean)=LanWire.handshake(DataInputStream(BufferedInputStream(j.socket.getInputStream())),DataOutputStream(BufferedOutputStream(j.socket.getOutputStream())),sender)
     private fun approve(j:Job,c:LanWire.Channel){j.set("phase" to "verify","code" to c.code);val accepted=j.decision.get(115,TimeUnit.SECONDS);require(accepted&&!j.cancelled){"未确认配对"};j.set("phase" to "waiting")}
-    private fun mediaFiles(e:DownloadCenter.LanEntry):List<File>{val files=e.directory.listFiles()?.filter{it.isFile&&LanCachePolicy.allowed(it.name)}?:error("缓存已被删除");require(files.isNotEmpty()&&files.size<=30004&&files.all{it.length()>0&&!java.nio.file.Files.isSymbolicLink(it.toPath())}){"缓存文件不完整"};return files}
+    private fun mediaFiles(e:DownloadCenter.LanEntry):List<File>{val files=e.directory.listFiles()?.filter{it.isFile&&LanCachePolicy.allowed(it.name)}?:error("缓存已被删除");require(files.isNotEmpty()&&files.size<=30004&&files.all{it.length()>0&&!Compat.isSymbolicLink(it)}){"缓存文件不完整"};return files}
     private fun cover(e:DownloadCenter.LanEntry,temp:File):File? {
         val d=e.metadata.getJSONObject("drama")
         fun fetch(raw:String,ref:String):File?=runCatching{
             val bytes=if(raw.startsWith("data:image/",true)&&raw.substringBefore(',').endsWith(";base64",true)){
-                val payload=raw.substringAfter(',');require(payload.length<=MAX_COVER*2);java.util.Base64.getDecoder().decode(payload)
+                val payload=raw.substringAfter(',');require(payload.length<=MAX_COVER*2);Compat.b64Decode(payload)
             }else{
                 val url=if(raw.startsWith("//"))"https:$raw" else if(raw.startsWith("https://")||raw.startsWith("http://"))raw else URI(ref).resolve(raw).toString()
                 val uri=URI(url);require(uri.scheme in listOf("http","https")&&uri.host!=null&&uri.userInfo==null)

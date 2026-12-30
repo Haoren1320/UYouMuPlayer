@@ -1982,7 +1982,7 @@ Player.mount = function (root, params) {
       if(!desktop&&(engine==="exo"||engine==="ijk")){
         native=true;nativeState={paused:false,rate:st.mediaKind==="live"?1:st.speed};nativeGeneration=Date.now()*1000+attachId;
         document.body.classList.add("native-video");document.documentElement.classList.add("native-video");resizeCanvases();
-        nativeCommand("open",Object.assign(nativeRect(),{url:url,hls:prepared.hls,dash:isDashPre,decoder:preferredDecoderMode(),generation:nativeGeneration,engine:engine,renderView:preferredRenderView(),ijkCache:engine==="ijk"&&!local&&!prepared.hls&&preferredIjkCache()})).catch(function(e){if(!st.destroyed&&attachId===st.attachId){if(!restoreWebAfterFallback(e.message)){closeNative();failLine(e.message);}}});
+        var _nCred=(media&&media.credentials)||{};var _nH=Object.assign({},(params.liveMedia&&params.liveMedia.headers)||{},(media&&media.headers)||{});var _nRef=_nCred.referer||(media&&media.referer)||(media&&media.refererUrl)||"";var _nUa=_nCred.userAgent||(media&&media.userAgent)||_nH["User-Agent"]||_nH["user-agent"]||"";nativeCommand("open",Object.assign(nativeRect(),{url:url,hls:prepared.hls,dash:isDashPre,decoder:preferredDecoderMode(),generation:nativeGeneration,engine:engine,renderView:preferredRenderView(),ijkCache:engine==="ijk"&&!local&&!prepared.hls&&preferredIjkCache(),headers:_nH,referer:_nRef,userAgent:_nUa,cookie:_nCred.cookie||"",origin:_nCred.origin||""})).catch(function(e){if(!st.destroyed&&attachId===st.attachId){if(!restoreWebAfterFallback(e.message)){closeNative();failLine(e.message);}}});
         return;
       }
       var selected=desktop&&overrideEngine!=="webDefault"?WindowsKernel.selection():"default", isDash=dashMedia(media), HlsCtor=WindowsKernel.builtin();
@@ -2619,7 +2619,7 @@ Player.mount = function (root, params) {
     $("c-fs").innerHTML = icon(st.fs ? "fsExit" : "fullscreen");
     if (!desktop) {
       call("device.fullscreen", { on: st.fs }).catch(function () {});
-      if(st.fs)orientFullscreen();else{st.orientation=null;ppage.classList.remove("fs-vertical");call("device.orientation",{mode:"portrait"}).catch(function(){});}
+      if(st.fs)orientFullscreen();else{st.orientation=null;ppage.classList.remove("fs-vertical");call("device.orientation",{mode:"restore"}).catch(function(){});}
     } else {
       call("device.fullscreen", { on: st.fs }).catch(function () {});
       if(st.fs)orientFullscreen();else ppage.classList.remove("fs-vertical");
@@ -2817,9 +2817,9 @@ Player.mount = function (root, params) {
       call("device.brightness", { reset: true }).catch(function () {});
       if (st.fs) {
         call("device.fullscreen", { on: false }).catch(function () {});
-        call("device.orientation", { mode: "portrait" }).catch(function () {});
+        call("device.orientation", { mode: "restore" }).catch(function () {});
       } else {
-        call("device.orientation", { mode: "portrait" }).catch(function () {});
+        call("device.orientation", { mode: "restore" }).catch(function () {});
       }
     } else if (st.fs) {
       call("device.fullscreen", { on: false }).catch(function () {});

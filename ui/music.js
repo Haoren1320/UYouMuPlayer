@@ -4,14 +4,14 @@
 
   var AUDIO_RE = /\.(mp3|flac|m4a|aac|ogg|wav|ape|opus)(?:[?#]|$)/i;
   var BOOK_RE = /(听书|有声|评书|相声|小品|广播剧|有声小说|有声书|故事会|播客|朗读|电台|说书)/;
-  var MUSIC_RE = /(音乐|歌曲|歌手|音乐专辑|华语|流行|民谣|摇滚|说唱|古风歌|儿歌|戏曲|轻音乐|纯音乐|BGM|bgm)/;
+  var MUSIC_RE = /(音乐|歌曲|歌手|音乐专辑|歌单|曲库|乐库|华语|流行|民谣|摇滚|说唱|嘻哈|古风歌|儿歌|戏曲|轻音乐|纯音乐|热歌|单曲|专辑|R&B|R＆B|BGM|bgm|music|song|playlist)/i;
   var VIDEO_HARD_RE = /(电影|电视剧|电视剧|剧集|动漫|动画|综艺|纪录片|短剧|少儿|体育|资讯|影视)/;
 
   function isAudioUrl(u) { return typeof u === "string" && AUDIO_RE.test(u); }
 
   function textOfFields(obj) {
     if (!obj || typeof obj !== "object") return "";
-    var keys = ["typeName", "type_name", "typename", "type", "categoryName", "category_name", "className", "class_name", "vodClass", "channelName", "mediaType", "kind"];
+    var keys = ["typeName", "type_name", "typename", "type", "categoryName", "category_name", "className", "class_name", "vodClass", "channelName", "mediaType", "kind", "contentType", "bizType"];
     var out = [];
     for (var i = 0; i < keys.length; i++) {
       var v = obj[keys[i]];
@@ -32,11 +32,15 @@
     var tags = drama.tags || drama.tag || drama.genre || [];
     var tagStr = Array.isArray(tags) ? tags.join(" ") : String(tags || "");
     if (BOOK_RE.test(t) || /(有声小说|听书|评书|广播剧|有声书)/.test(tagStr)) return "book";
+    var genreTag = tagStr + " " + String(drama.genre || "");
+    if (/(音乐|歌曲|歌手|歌单|曲库|专辑|R&B|R＆B)/.test(genreTag) && !VIDEO_HARD_RE.test(t)) return "music";
     // Audio chapter URLs are strong signals
     if (chapters.length) {
       var c0 = chapters[0] || {};
       if (isAudioUrl(c0.url || c0.playUrl || c0.href || c0.src || "")) return MUSIC_RE.test(t) || /(音乐|歌曲)/.test(t) ? "music" : (isAudioUrl(c0.url || c0.playUrl || "") ? "music" : null);
     }
+    var remTxt = String(drama.remark || drama.note || drama.status || params.remark || "");
+    if (/歌单|曲库/.test(remTxt) || /\d+\s*首/.test(remTxt)) return "music";
     if (MUSIC_RE.test(t)) {
       // Avoid classifying pure video sources with generic tag "音乐" unless stronger music field present
       if (/(音乐|歌曲|歌手|专辑|儿歌|戏曲|轻音乐|纯音乐)/.test(textOfFields(drama) + " " + textOfFields(params))) return "music";
@@ -221,6 +225,13 @@
       var kind = MediaKind.detect(params) || "music";
       var isBook = kind === "book";
       var st = { drama: params.drama || {}, chapters: [], fav: false, descOpen: false, reverse: false, q: "", loading: true, playingIdx: -1 };
+      root.__ymIsMusicDetail = true;
+      root.__resume = function () {
+        if (!root.isConnected || root.__alive === false) return;
+        drawActions();
+        var dd = st.drama || {}, did = dd.id || (source + ":" + sourceId);
+        if (did) call("fav.contains", { dramaId: did }).then(function (f) { st.fav = !!f; drawActions(); }).catch(function () {});
+      };
 
       function playAt(idx) {
         Player.open({
@@ -330,11 +341,16 @@
           if (!audioChap && !MediaKind.detect({ typeName: dt }) && VIDEO_HARD_RE.test(dt)) {
             if (window.__ymVideoDetail) { window.__ymVideoDetail(root, params); return; }
           }
-          if (MediaKind.detect({ typeName: dt }) === "book") { kind = "book"; isBook = true; }
+          if (MediaKind.detect({ typeName: dt, channelName: d.channelName, categoryName: d.categoryName }, d, st.chapters) === "book") { kind = "book"; isBook = true; }
           st.drama = d;
           st.chapters = (Array.isArray(res.chapters) && res.chapters.length) ? res.chapters : (st.chapters && st.chapters.length ? st.chapters : (params.chapters || []));
+          if (!st.drama.mediaKind) st.drama.mediaKind = kind === "book" ? "book" : "music";
           st.loading = false;
           render();
+          if (params.__autoPlayOnLoad && !params.__autoPlayConsumed && st.chapters.length) {
+            params.__autoPlayConsumed = true; params.__autoPlayOnLoad = false;
+            setTimeout(function () { if (root.isConnected && root.__alive !== false) playAt(st.playingIdx >= 0 ? st.playingIdx : 0); }, 90);
+          }
           if (d.id) call("fav.contains", { dramaId: d.id }).then(function (f) { st.fav = !!f; drawActions(); }).catch(function () {});
         })
         .catch(function (e) {
@@ -384,6 +400,7 @@
           '<div class="mp-top-info"><div class="mp-top-title" id="mp-title"></div><div class="mp-top-sub" id="mp-sub"></div></div>' +
           '<button type="button" class="mp-icon-btn" id="mp-fav-top" title="收藏">' + icon("heartO") + '</button>' +
           '<button type="button" class="mp-icon-btn" id="mp-cast-top" title="投屏">' + icon("monitor") + '</button>' +
+          '<button type="button" class="mp-icon-btn" id="mp-music-settings-top" title="音乐设置" style="width:auto;padding:0 10px;font-size:13px;font-weight:700">设置</button>' +
         '</div>' +
         '<div class="mp-center">' +
           '<div class="mp-vinyl-wrap" id="mp-cover-view"><div class="mp-vinyl"></div><div class="mp-vinyl-cover" id="mp-vc" title="点击切换歌词"></div><div class="mp-load-veil" id="mp-load-veil"><div class="mp-load-ring"><div class="mp-load-eq"><i></i><i></i><i></i><i></i><i></i></div></div></div></div>' +
@@ -528,6 +545,7 @@
       }
       function playStream(m, my, viaProxyAlready) {
         if (st.destroyed || my !== st.req || !m || !m.url) return;
+        st.userPaused = false;
         st.media = m;
         st._fallbackProxyActive = !!(viaProxyAlready || m.isProxy);
         st.url = st._fallbackProxyActive ? mediaProxyUrl(m.url, m) : m.url;
@@ -543,7 +561,7 @@
         if (m.isProxy || viaProxyAlready) return;
         setTimeout(function () {
           if (st.destroyed || my !== st.req || !st.url || st.url.indexOf("blob:") === 0) return;
-          if (audio.readyState >= 2 && !audio.paused) return;
+          if (st.userPaused || audio.readyState >= 2 && !audio.paused) return;
           var purl = mediaProxyUrl(m.url, m);
           if (purl && purl !== audio.src) {
             st.loadStage = "正在切换加速通道…"; updateLoadAnim(); syncPlayUI();
@@ -587,6 +605,8 @@
 
       function playIndex(i) {
         if (!st.chapters.length) return;
+        st.userPaused = false;
+        st._fallbackProxyActive = false;
         i = Math.max(0, Math.min(st.chapters.length - 1, i));
         st.index = i;
         var my = ++st.req;
@@ -634,7 +654,7 @@
       }
       function stepNext(auto) {
         if (!auto) { var _n = Date.now(); if (_n - st._lastStepAt < 260) return; st._lastStepAt = _n; }
-        if (st.mode === "one" && auto) { audio.currentTime = 0; audio.play(); return; }
+        if (st.mode === "one" && auto) { st.userPaused = false; audio.currentTime = 0; audio.play(); return; }
         if (st.mode === "shuffle" && st.chapters.length > 1) {
           var n = st.index; while (n === st.index) n = Math.floor(Math.random() * st.chapters.length);
           playIndex(n); return;
@@ -776,13 +796,14 @@
         updateLyric(st.cur);
       });
       audio.addEventListener("loadedmetadata", function () { st.dur = audio.duration || 0; $("#mp-dur").textContent = fmtTime(st.dur); });
-      audio.addEventListener("play", function () { st.playing = true; syncPlayUI(); });
+      audio.addEventListener("play", function () { st.playing = true; st.userPaused = false; syncPlayUI(); });
       audio.addEventListener("playing", function () { st.loading = false; updateLoadAnim(); syncPlayUI(); schedulePrefetch(); });
       audio.addEventListener("canplay", function () { if (st.loading) { st.loading = false; updateLoadAnim(); syncPlayUI(); } schedulePrefetch(); });
-      audio.addEventListener("pause", function () { st.playing = false; syncPlayUI(); saveProgress(); });
+      audio.addEventListener("pause", function () { st.playing = false; if (!st.destroyed && !st.__bgParking && !(window.MusicBg && window.MusicBg.videoMode)) st.userPaused = true; syncPlayUI(); saveProgress(); });
       audio.addEventListener("ended", function () { if (!st.mode || st.mode !== "one") stepNext(true); });
       audio.addEventListener("error", function () {
         if (st.destroyed || !st.url) return;
+        if (st.userPaused) { st.loading = false; st.playing = false; updateLoadAnim(); syncPlayUI(); return; }
         if (!st._fallbackProxyActive && st.media && st.media.url) {
           st._fallbackProxyActive = true; st.loadStage = "正在切换加速通道…"; updateLoadAnim(); syncPlayUI();
           try { st.url = mediaProxyUrl(st.media.url, st.media); audio.src = st.url; var pz = audio.play(); if (pz && pz.catch) pz.catch(function () {}); } catch (_) {}
@@ -795,7 +816,7 @@
         else if (st.timerAt) { var left = Math.ceil((st.timerAt - Date.now()) / 60000); $("#mp-timer").textContent = "剩 " + left + " 分钟"; }
       }, 10000);
 
-      function destroy() {
+      function forceDestroy() {
         if (st.destroyed) return;
         saveProgress();
         st.destroyed = true;
@@ -803,16 +824,31 @@
         clearStartWatchdog(); stopHls();
         try { audio.pause(); audio.removeAttribute("src"); audio.load(); } catch (_) {}
         root.__handleBack = null;
+        document.body.classList.remove("music-player-page");
+      }
+      function destroy() {
+        if (st.destroyed) return;
+        if (window.MusicBg && window.MusicBg.interceptDestroy(st, root)) return;
+        forceDestroy();
       }
       st.destroy = destroy;
+      st.__forceDestroy = forceDestroy;
+      st.__setRoot = function (nr) {
+        if (nr) root = nr;
+        root.__handleBack = function () { destroy(); return false; };
+        if (st._watch) clearInterval(st._watch);
+        st._watch = setInterval(function () { if (!root.isConnected && !(window.MusicBg && window.MusicBg.isParked(st))) { clearInterval(st._watch); destroy(); } }, 300);
+        try { updateHead(); drawLyrics(); syncPlayUI(); } catch (_) {}
+      };
       root.__handleBack = function () { destroy(); return false; };
       window.__ymMusicSession = st;
+      if (window.MusicBg) window.MusicBg.registerActive(st, audio, root, params, forceDestroy);
 
       // Wire buttons
       $("#mp-back").onclick = function () { destroy(); Router.back(); };
       $("#mp-play").onclick = function () {
-        if (!st.url) { playIndex(st.index); return; }
-        if (audio.paused) audio.play().catch(function () {}); else audio.pause();
+        if (!st.url) { st.userPaused = false; playIndex(st.index); return; }
+        if (audio.paused) { st.userPaused = false; var _pp = audio.play(); if (_pp && _pp.catch) _pp.catch(function () {}); } else { st.userPaused = true; audio.pause(); }
       };
       $("#mp-prev").onclick = function () { stepPrev(); };
       $("#mp-next").onclick = function () { stepNext(false); };
@@ -825,6 +861,7 @@
         toast("已切换：" + modeLabel(st.mode), 1200);
       };
       $("#mp-fav-top").onclick = toggleFav; $("#mp-fav-feat").onclick = toggleFav;
+      $("#mp-music-settings-top").onclick = function () { if (window.openMusicSettingsModal) window.openMusicSettingsModal(); };
       $("#mp-cast-top").onclick = openCast; $("#mp-cast-feat").onclick = openCast;
       $("#mp-cache-feat").onclick = function () {
         if (typeof cacheEpisodeSheet === "function") cacheEpisodeSheet(st.source, st.drama, st.chapters, st.index);
@@ -859,7 +896,7 @@
       playIndex(st.index);
 
       // Cleanup when root detached externally (e.g., bottom nav switch / reset)
-      st._watch = setInterval(function () { if (!root.isConnected) { clearInterval(st._watch); destroy(); } }, 1500);
+      st._watch = setInterval(function () { if (!root.isConnected && !(window.MusicBg && window.MusicBg.isParked(st))) { clearInterval(st._watch); destroy(); } }, 300);
     }
   };
   window.MusicPlayer = MusicPlayer;
@@ -881,8 +918,10 @@
             var mk = MediaKind.detect({ typeName: d.typeName || d.type_name || d.typename || d.className, channelName: d.channelName }, d, chs);
             // Strong audio extension signal on chapters even when category field absent
             if (!mk && chs.length && chs.slice(0, 5).some(function (c) { return MediaKind.isAudioUrl(c.url || c.playUrl || c.href || ""); })) mk = "music";
+            if (!mk && window.isMusicDetailLike && window.isMusicDetailLike(res, d, chs)) mk = "music";
             if (mk) {
               params.__musicSwitched = true;
+              params.mediaKind = mk;
               MusicDetail.mount(root, Object.assign({}, params, { mediaKind: mk, __preloaded: res }));
               return true;
             }
@@ -899,6 +938,18 @@
       var wp = function (root, params) {
         params = params || {};
         try {
+          var preK = params.mediaKind === "music" || params.mediaKind === "book" ? params.mediaKind : (params.loadHistory ? ((params.history && (params.history.mediaKind === "music" || params.history.mediaKind === "book")) ? params.history.mediaKind : "") : MediaKind.detect(params));
+          var isMusicRoute = !!(preK && !params.forceVideo);
+          try { root.__isMusicPlayer = isMusicRoute; } catch (_) {}
+          if (isMusicRoute && window.MusicBg && window.MusicBg.tryReattach(root, params)) {
+            if (window.MusicBg.exitVideoState) window.MusicBg.exitVideoState();
+            return;
+          }
+          if (isMusicRoute && window.MusicBg) {
+            window.MusicBg.forceStopCurrent();
+          } else if (!isMusicRoute && window.MusicBg) {
+            window.MusicBg.onVideoEnterSync();
+          }
           if (window.__ymMusicSession && window.__ymMusicSession.destroy) window.__ymMusicSession.destroy();
           if (params.loadHistory) {
             var h = params.history || {};
@@ -932,7 +983,7 @@
 
   try {
     var __mpBodyClassObserver = new MutationObserver(function () {
-      var on = !!document.querySelector(".mp-page");
+      var mainRoot = document.getElementById("main"); var on = !!(mainRoot && mainRoot.querySelector(".mp-page"));
       if (document.body) document.body.classList.toggle("music-player-page", on);
     });
     if (document.body) __mpBodyClassObserver.observe(document.body, { childList: true, subtree: true });

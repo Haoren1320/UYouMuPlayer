@@ -775,7 +775,7 @@ body.tv-ui .remote-actions { display: flex; flex-wrap: wrap; justify-content: fl
 body.tv-ui .remote-actions .btn { min-width: 9rem; min-height: 3.2rem !important; padding: 0.8rem 1.9rem !important; font-size: 1.04rem !important; }
 body.tv-ui .remote-actions .btn-primary { box-shadow: 0 0.7rem 1.8rem rgba(76, 125, 255, 0.5), inset 0 0.08rem 0 rgba(255, 255, 255, 0.4) !important; }
 body.tv-ui .remote-actions .btn-primary.tv-focus { transform: scale(1.08); box-shadow: 0 1rem 2.4rem rgba(76, 125, 255, 0.62), inset 0 0.08rem 0 rgba(255, 255, 255, 0.45) !important; }
-body.tv-ui.remote-open #app { filter: blur(0.3rem) brightness(0.7); transition: filter 0.25s ease; }
+body.tv-ui.remote-open #app { filter: brightness(0.72); transition: filter 0.2s ease; }
 
 /* =====================================================================
  * 菜单键快捷菜单
@@ -1744,8 +1744,7 @@ body.tv-ui .card:focus, body.tv-ui .drama-card:focus {
 body.tv-ui .sheet-title .icon-btn:focus { background: rgba(251, 114, 153, 0.22) !important; }
 
 /* Round6 TV Force Flat Tabs & High Z-Index Sheet (specificity-safe) */
-body.tv-ui #overlay-root > .sheet { z-index: 12100 !important; }
-body.tv-ui #overlay-root > .sheet-mask { z-index: 12100 !important; }
+/* r53: sheet/mask z-index follows inline openSheet pairing so panel always stays above its mask */
 body.tv-ui #app .tab, body.tv-ui #app .chip, body.tv-ui #app .scope-tab, body.tv-ui #app .discover-main-tab,
 body.tv-ui #app .discover-subtab, body.tv-ui #app .category-filter .chip, body.tv-ui #app .catalog-filter-options > .chip,
 body.tv-ui #app .live-cat, body.tv-ui #app .live-cat.chip, body.tv-ui #app .category-filter-row .chip,
@@ -1881,10 +1880,9 @@ html body.tv-ui .catalog-nav button.tab {
   background: rgba(255,255,255,.94) !important; color: #303a52 !important;
   border: 1.5px solid rgba(36,48,86,.07) !important; box-shadow: 0 3px 10px rgba(36,52,100,.05) !important;
   transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease !important;
-}
-html body.tv-ui .catalog-nav .tab.active,
-html body.tv-ui .catalog-nav .tab.on,
-html body.tv-ui .catalog-nav .tab[aria-selected="true"] {
+}html body.tv-ui.light .catalog-nav .tab.active,
+html body.tv-ui.light .catalog-nav .tab.on,
+html body.tv-ui.light .catalog-nav .tab[aria-selected="true"]{
   background: linear-gradient(135deg, #ff6b8b 0%, #ff4d79 100%) !important;
   color: #ffffff !important; border-color: transparent !important;
   box-shadow: 0 8px 20px rgba(255,77,121,.28) !important;
@@ -1895,8 +1893,8 @@ html body.tv-ui .home-page .home-main-shell { padding-left: 1.6rem !important; p
 html body.tv-ui .home-page #catalog-head, html body.tv-ui .home-page .sec-head, html body.tv-ui .section-title {
   font-weight: 700 !important; letter-spacing: .01em !important; color: #1f273d !important;
 }
-html body.tv-ui .card-grid { gap: 1.35rem !important; padding: 0.4rem 0.2rem 1.2rem !important; }
-html body.tv-ui .card-grid .card, html body.tv-ui .card {
+html body.tv-ui .card-grid { gap: 1.35rem !important; padding: 0.4rem 0.2rem 1.2rem !important; }html body.tv-ui.light .card-grid .card,
+html body.tv-ui.light .card{
   border-radius: 1.15rem !important; background: #ffffff !important;
   border: 2px solid rgba(255,255,255,1) !important;
   box-shadow: 0 8px 22px rgba(32,48,95,.08) !important;
@@ -1910,20 +1908,17 @@ html body.tv-ui .tv-focus:not(.nr-toc-item) {
   outline: 3px solid #ff4d79 !important;
   outline-offset: 3px !important;
   box-shadow: 0 0 0 6px rgba(255,77,121,.22), 0 12px 28px rgba(255,77,121,.18) !important;
-}
-html body.tv-ui .catalog-nav .tab.tv-focus {
+}html body.tv-ui.light .catalog-nav .tab.tv-focus{
   outline: 3px solid #ff4d79 !important; outline-offset: 2px !important;
   transform: translateY(-2px) scale(1.06) !important;
   background: #fff0f5 !important; color: #ff4d79 !important;
-}
-html body.tv-ui .catalog-nav .tab.active.tv-focus {
+}html body.tv-ui.light .catalog-nav .tab.active.tv-focus{
   background: linear-gradient(135deg, #ff6b8b 0%, #ff4d79 100%) !important; color: #fff !important;
 }
 html body.tv-ui .card.tv-focus, html body.tv-ui .ph-card.tv-focus, html body.tv-ui .pc-card.tv-focus {
   border-color: #ff4d79 !important; background-color: #fff7fa !important;
   transform: translateY(-0.22rem) scale(1.03) !important;
-}
-html body.tv-ui .source-top-add-btn.tv-focus {
+}html body.tv-ui.light .source-top-add-btn.tv-focus{
   background: linear-gradient(135deg, #ff6b8b, #ff4d79) !important; color: #fff !important;
   outline: 3px solid #ff4d79 !important; outline-offset: 3px !important; box-shadow: 0 0 0 6px rgba(255,77,121,.22) !important;
 }
@@ -1979,8 +1974,7 @@ html body.tv-ui #tv-focus-ring .tv-ring-dot { display: none !important; }
 
 /* Sources page: segmented tabs & rows redesigned for TV remote */
 html body.tv-ui .sources-page-v3 .sources-topbar-r20 { padding: .2rem 2.2rem 1rem !important; margin: 0 !important; background: transparent !important; backdrop-filter: none !important; }
-html body.tv-ui .sources-page-v3 .sources-topbar-r20 .topbar-title { font-size: 1.7rem !important; font-weight: 800 !important; color: #182033 !important; }
-html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn {
+html body.tv-ui .sources-page-v3 .sources-topbar-r20 .topbar-title { font-size: 1.7rem !important; font-weight: 800 !important; color: #182033 !important; }html body.tv-ui.light .sources-page-v3 .sources-topbar-r20 .icon-btn{
   width: 3rem !important; height: 3rem !important; border-radius: 999px !important;
   background: #ffffff !important; color: #4a5568 !important; box-shadow: 0 4px 14px rgba(20, 30, 60, .07) !important;
   border: 1px solid rgba(15, 23, 42, .05) !important;
@@ -1996,16 +1990,14 @@ html body.tv-ui .sources-page-v3 .source-view-tab {
   flex: 1 !important; min-height: 3.3rem !important; border-radius: 999px !important;
   background: transparent !important; background-image: none !important; border: 2px solid transparent !important;
   color: #4b5565 !important; font-size: 1.18rem !important; font-weight: 650 !important; box-shadow: none !important;
-}
-html body.tv-ui .sources-page-v3 .source-view-tab.active {
+}html body.tv-ui.light .sources-page-v3 .source-view-tab.active{
   background: #ffffff !important; color: #ff4d79 !important;
   box-shadow: 0 6px 18px rgba(25, 35, 65, .09) !important;
 }
 html body.tv-ui .sources-page-v3 .source-view-tab.tv-focus { border-color: #ff5c8a !important; outline: none !important; }
 html body.tv-ui .sources-page-v3 .source-view-ink { display: none !important; }
 html body.tv-ui .sources-page-v3 .source-pager, html body.tv-ui .sources-page-v3 .source-pane { padding-top: 0 !important; }
-html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 2.2rem !important; display: flex !important; flex-direction: column !important; gap: .85rem !important; }
-html body.tv-ui .sources-page-v3 .store-item {
+html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 2.2rem !important; display: flex !important; flex-direction: column !important; gap: .85rem !important; }html body.tv-ui.light .sources-page-v3 .store-item{
   background: #ffffff !important; border: 1px solid rgba(15, 23, 42, .05) !important; border-radius: 1.2rem !important;
   padding: 1.05rem 1.35rem !important; min-height: 5.6rem !important; margin: 0 !important;
   display: flex !important; align-items: center !important; gap: 1rem !important; box-shadow: 0 4px 14px rgba(20, 30, 60, .04) !important;
@@ -2015,9 +2007,7 @@ html body.tv-ui .sources-page-v3 .store-item .store-body { flex: 1 !important; m
 html body.tv-ui .sources-page-v3 .store-item .store-name { font-size: 1.28rem !important; font-weight: 700 !important; color: #182033 !important; }
 html body.tv-ui .sources-page-v3 .store-item .store-desc,
 html body.tv-ui .sources-page-v3 .store-item .store-ver { font-size: .98rem !important; color: #7d8799 !important; margin-top: .2rem !important; }
-html body.tv-ui .sources-page-v3 .store-item .move-btns { flex-direction: row !important; gap: .35rem !important; align-items: center !important; }
-html body.tv-ui .sources-page-v3 .store-item .move-btns .icon-btn { width: 2.6rem !important; height: 2.6rem !important; background: #f3f6fb !important; border-radius: .8rem !important; }
-html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] { width: 2.9rem !important; height: 2.9rem !important; background: #f3f6fb !important; border-radius: .85rem !important; }
+html body.tv-ui .sources-page-v3 .store-item .move-btns { flex-direction: row !important; gap: .35rem !important; align-items: center !important; }html body.tv-ui.light .sources-page-v3 .store-item .move-btns .icon-btn{ width: 2.6rem !important; height: 2.6rem !important; background: #f3f6fb !important; border-radius: .8rem !important; }html body.tv-ui.light .sources-page-v3 .store-item .icon-btn.small[data-a="more"]{ width: 2.9rem !important; height: 2.9rem !important; background: #f3f6fb !important; border-radius: .85rem !important; }
 html body.tv-ui .sources-page-v3 .store-item.tv-focus { border-color: #ff5c8a !important; background: #fffafb !important; outline: none !important; }
 html body.tv-ui .source-view-tabs#sourceViewTabs { border: 1px solid rgba(15, 23, 42, .06) !important; }
 
@@ -2059,8 +2049,7 @@ html body.tv-ui.light #app, html body.tv-ui.light #main, html body.tv-ui.light #
 }
 body.tv-ui .p-error { background: rgba(4, 8, 18, 0.92) !important; color: #f8fafc !important; }
 body.tv-ui .p-error #err-msg { color: #ffffff !important; font-size: 22px !important; font-weight: 600 !important; line-height: 1.5 !important; letter-spacing: 0.01em; }
-body.tv-ui .p-error .btn { min-height: 52px !important; font-size: 18px !important; padding: 0 28px !important; border-radius: 999px !important; }
-body.tv-ui .p-error .btn:not(.btn-primary) { background: #f8fafc !important; color: #0f172a !important; }
+body.tv-ui .p-error .btn { min-height: 52px !important; font-size: 18px !important; padding: 0 28px !important; border-radius: 999px !important; }body.tv-ui.light .p-error .btn:not(.btn-primary){ background: #f8fafc !important; color: #0f172a !important; }
 
 /* 1. Chips / Tabs / Dst pills on light theme: dark crisp text on clean pill, rich accent when active */
 html body.tv-ui.light #app .chip:not(.active), html body.tv-ui.light .chip:not(.active),
@@ -2110,9 +2099,8 @@ html body.tv-ui.light .category-filter strong, html body.tv-ui.light .filter-row
 html body.tv-ui.light .ymv3-panel strong { color: inherit; }
 
 /* 2. Popups & sheets: solid opaque surfaces, crisp typography, centered wide bottom-sheet */
-html body.tv-ui .ymv3-backdrop { z-index: 1500 !important; background: rgba(15, 23, 42, 0.46) !important; backdrop-filter: blur(5px) !important; -webkit-backdrop-filter: blur(5px) !important; }
+html body.tv-ui .ymv3-backdrop { background: rgba(8, 12, 22, 0.62) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html body.tv-ui.light .ymv3-panel, html body.tv-ui.light .ymv3-panel.mode-sheet {
-  z-index: 1600 !important;
   background: #ffffff !important;
   background-image: none !important;
   backdrop-filter: none !important;
@@ -2256,7 +2244,7 @@ html body.tv-ui.light .rank-num.r1, html body.tv-ui.light .rank-num.r2, html bod
 html body.tv-ui.light .feed-copy { color: #d6336c !important; }
 
 /* 5. Notice dialog on TV: buttons always visible, high contrast, remote-friendly */
-html body.tv-ui .remote-mask { z-index: 2147482000 !important; background: rgba(15, 23, 42, 0.52) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
+html body.tv-ui .remote-mask { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 html body.tv-ui.light .remote-dialog {
   background: #ffffff !important; color: #0f172a !important; max-height: 86vh !important; border-radius: 28px !important;
   display: flex !important; flex-direction: column !important; overflow: hidden !important; padding: 28px 32px 24px !important;
@@ -2353,20 +2341,18 @@ html body.tv-ui.platform-android.immersive-status:not(.fullscreen-player) .libra
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
-html body.tv-ui #page .topbar-title { font-size: 28px !important; font-weight: 800 !important; color: #101828 !important; letter-spacing: .01em; }
-
-/* Light porcelain surfaces stay readable regardless of theme class state */
-html body.tv-ui:not(.player-open) {
+html body.tv-ui #page .topbar-title { font-size: 28px !important; font-weight: 800 !important; color: #101828 !important; letter-spacing: .01em; }/* Light porcelain surfaces stay readable regardless of theme class state */
+html body.tv-ui.light:not(.player-open){
   --tv-ink: #0f172a; --tv-ink2: #475569; --tv-ink3: #64748b; --tv-accent: #3b6ef6; --tv-pink: #ff4d88;
   color: #0f172a;
-}
-html body.tv-ui:not(.player-open) .ph-page, html body.tv-ui:not(.player-open) .pc-page { color: #0f172a !important; }
-html body.tv-ui:not(.player-open) .ph-topbar h2, html body.tv-ui:not(.player-open) .pc-topbar h2,
-html body.tv-ui:not(.player-open) .ph-topbar .ph-title, html body.tv-ui:not(.player-open) .pc-title { color: #0f172a !important; font-weight: 800 !important; }
+}html body.tv-ui.light:not(.player-open) .ph-page,
+html body.tv-ui.light:not(.player-open) .pc-page{ color: #0f172a !important; }html body.tv-ui.light:not(.player-open) .ph-topbar h2,
+html body.tv-ui.light:not(.player-open) .pc-topbar h2,
+html body.tv-ui.light:not(.player-open) .ph-topbar .ph-title,
+html body.tv-ui.light:not(.player-open) .pc-title{ color: #0f172a !important; font-weight: 800 !important; }
 
 /* ---------- Announcement / Remote Dialog ---------- */
-html body.tv-ui .remote-mask#overlay-mask, html body.tv-ui .remote-mask { z-index: 9600; background: rgba(15, 23, 42, .34) !important; }
-html body.tv-ui .remote-dialog.remote-dialog {
+html body.tv-ui .remote-mask#overlay-mask, html body.tv-ui .remote-mask { z-index: 9600; background: rgba(15, 23, 42, .34) !important; }html body.tv-ui.light .remote-dialog.remote-dialog{
   width: min(68vw, 1240px) !important;
   max-width: 90vw !important;
   height: auto !important;
@@ -2386,8 +2372,7 @@ html body.tv-ui .remote-dialog.remote-dialog {
   gap: 0 !important;
   overflow: hidden !important;
   color: #0f172a !important;
-}
-html body.tv-ui .remote-dialog .remote-header {
+}html body.tv-ui.light .remote-dialog .remote-header{
   flex: 0 0 auto !important;
   display: flex !important;
   align-items: center !important;
@@ -2407,21 +2392,18 @@ html body.tv-ui .remote-dialog .remote-header > div { flex: 1 1 auto !important;
 html body.tv-ui .remote-dialog .remote-kicker {
   font-size: 15px !important; font-weight: 800 !important; color: #4d6bfe !important;
   letter-spacing: .08em !important; line-height: 1.3 !important;
-}
-html body.tv-ui .remote-dialog .remote-header h2 {
+}html body.tv-ui.light .remote-dialog .remote-header h2{
   margin: 0 !important; padding: 0 !important;
   font-size: 30px !important; font-weight: 850 !important; line-height: 1.25 !important;
   color: #0f172a !important; letter-spacing: 0 !important;
-}
-html body.tv-ui .remote-dialog .remote-close,
-html body.tv-ui .remote-dialog .remote-close.tv-focus {
+}html body.tv-ui.light .remote-dialog .remote-close,
+html body.tv-ui.light .remote-dialog .remote-close.tv-focus{
   flex: none !important; margin-left: auto !important;
   width: 46px !important; height: 46px !important; min-width: 46px !important; min-height: 46px !important;
   border-radius: 50% !important; background: #f2f5fa !important; color: #475569 !important;
   border: 1px solid #e5ebf5 !important; font-size: 22px !important; line-height: 1 !important;
   transform: none !important; box-shadow: none !important; padding: 0 !important;
-}
-html body.tv-ui .remote-dialog .remote-content {
+}html body.tv-ui.light .remote-dialog .remote-content{
   flex: 0 1 auto !important;
   min-height: 0 !important;
   max-height: calc(88vh - 214px) !important;
@@ -2435,8 +2417,7 @@ html body.tv-ui .remote-dialog .remote-content {
   line-height: 1.68 !important;
   color: #1e293b !important;
   box-sizing: border-box !important;
-}
-html body.tv-ui .remote-dialog .remote-notice-text {
+}html body.tv-ui.light .remote-dialog .remote-notice-text{
   display: block !important;
   width: 100% !important; max-width: 100% !important;
   height: auto !important; max-height: none !important; min-height: 0 !important;
@@ -2445,19 +2426,16 @@ html body.tv-ui .remote-dialog .remote-notice-text {
   color: #1e293b !important; opacity: 1 !important;
   white-space: pre-wrap !important; overflow: visible !important;
   overflow-wrap: anywhere !important; word-break: break-word !important;
-}
-html body.tv-ui .remote-dialog .remote-notice-text a,
-html body.tv-ui .remote-dialog .remote-content a {
+}html body.tv-ui.light .remote-dialog .remote-notice-text a,
+html body.tv-ui.light .remote-dialog .remote-content a{
   color: #1d4ed8 !important; text-decoration: underline !important;
   text-decoration-color: rgba(29, 78, 216, .35) !important; border-bottom: 0 !important;
 }
-html body.tv-ui .remote-dialog .remote-notice-img { max-width: 100% !important; max-height: 42vh !important; border-radius: 16px !important; display: block; margin: 12px auto !important; }
-html body.tv-ui .remote-dialog .notice-mute-tip {
+html body.tv-ui .remote-dialog .remote-notice-img { max-width: 100% !important; max-height: 42vh !important; border-radius: 16px !important; display: block; margin: 12px auto !important; }html body.tv-ui.light .remote-dialog .notice-mute-tip{
   margin: 16px 0 0 !important; padding: 10px 14px !important;
   background: #f5f8fd !important; border: 1px solid #e6eefb !important; border-radius: 12px !important;
   font-size: 14px !important; font-weight: 500 !important; line-height: 1.45 !important; color: #475569 !important;
-}
-html body.tv-ui .remote-dialog .remote-actions.remote-actions {
+}html body.tv-ui.light .remote-dialog .remote-actions.remote-actions{
   flex: 0 0 auto !important;
   display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
   justify-content: center !important; align-items: center !important;
@@ -2475,13 +2453,11 @@ html body.tv-ui .remote-dialog .remote-actions .btn.tv-focus {
   border-radius: 999px !important; transform: none !important; box-shadow: 0 4px 12px rgba(15, 23, 42, .04) !important;
   display: inline-flex !important; align-items: center !important; justify-content: center !important;
   box-sizing: border-box !important; cursor: pointer !important;
-}
-html body.tv-ui .remote-dialog .remote-actions .btn:not(.btn-primary) {
+}html body.tv-ui.light .remote-dialog .remote-actions .btn:not(.btn-primary){
   background: #f1f5f9 !important; background-image: none !important; color: #334155 !important;
   border: 1px solid #e2e8f0 !important;
-}
-html body.tv-ui .remote-dialog .remote-actions .notice-mute-btn,
-html body.tv-ui .remote-dialog .remote-actions .notice-mute-btn.tv-focus {
+}html body.tv-ui.light .remote-dialog .remote-actions .notice-mute-btn,
+html body.tv-ui.light .remote-dialog .remote-actions .notice-mute-btn.tv-focus{
   background: #eaf2ff !important; background-image: none !important; color: #1d4ed8 !important;
   border: 1.5px solid #bfd6ff !important;
 }
@@ -2492,22 +2468,19 @@ html body.tv-ui .remote-dialog .remote-actions .btn-primary.tv-focus {
 }
 
 /* ---------- Settings page full redesign ---------- */
-html body.tv-ui #page #groups { padding: 8px 40px 44px !important; gap: 24px !important; align-items: start !important; }
-html body.tv-ui #page .set-group,
-html body.tv-ui #page .set-group[data-design] {
+html body.tv-ui #page #groups { padding: 8px 40px 44px !important; gap: 24px !important; align-items: start !important; }html body.tv-ui.light #page .set-group,
+html body.tv-ui.light #page .set-group[data-design]{
   background: #ffffff !important; background-image: none !important;
   border: 1px solid #e6edf8 !important; border-radius: 24px !important;
   box-shadow: 0 8px 28px rgba(24, 40, 84, .05) !important;
   padding: 0 0 8px !important; margin: 0 0 24px !important;
   overflow: hidden !important; backdrop-filter: none !important;
-}
-html body.tv-ui #page .set-group .set-group-title {
+}html body.tv-ui.light #page .set-group .set-group-title{
   display: block !important; padding: 20px 24px 10px !important; margin: 0 !important;
   background: #ffffff !important; color: #3b6ef6 !important;
   font-size: 16px !important; font-weight: 800 !important; letter-spacing: .05em !important; line-height: 1.3 !important;
-}
-html body.tv-ui #page .set-group .set-item,
-html body.tv-ui #page .set-group .set-item.clickable {
+}html body.tv-ui.light #page .set-group .set-item,
+html body.tv-ui.light #page .set-group .set-item.clickable{
   position: relative !important;
   display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important;
   align-items: center !important; justify-content: flex-start !important;
@@ -2520,29 +2493,26 @@ html body.tv-ui #page .set-group .set-item.clickable {
   transform: none !important; box-sizing: border-box !important;
   overflow: hidden !important;
 }
-html body.tv-ui #page .set-group .set-item:first-of-type { border-top: 0 !important; }
-html body.tv-ui #page .set-group .set-item .set-icon {
+html body.tv-ui #page .set-group .set-item:first-of-type { border-top: 0 !important; }html body.tv-ui.light #page .set-group .set-item .set-icon{
   flex: none !important; width: 46px !important; height: 46px !important; min-width: 46px !important; max-width: 46px !important;
   border-radius: 14px !important; background: linear-gradient(135deg, #eef4ff, #f2efff) !important;
   color: #3b6ef6 !important; display: grid !important; place-items: center !important; margin: 0 !important; padding: 0 !important;
 }
 html body.tv-ui #page .set-group .set-item .set-icon svg { width: 23px !important; height: 23px !important; stroke: #3b6ef6 !important; }
-html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; display: block !important; margin: 0 !important; padding: 0 !important; }
-html body.tv-ui #page .set-group .set-item .set-label {
+html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; display: block !important; margin: 0 !important; padding: 0 !important; }html body.tv-ui.light #page .set-group .set-item .set-label{
   display: block !important; margin: 0 !important; padding: 0 !important;
   font-size: 20px !important; font-weight: 750 !important; line-height: 1.32 !important; color: #0f172a !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
-}
-html body.tv-ui #page .set-group .set-item .set-sub {
+}html body.tv-ui.light #page .set-group .set-item .set-sub{
   display: block !important; margin: 5px 0 0 !important; padding: 0 !important;
   font-size: 15px !important; font-weight: 400 !important; line-height: 1.42 !important; color: #5b6b84 !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
-}
-html body.tv-ui #page .set-group .set-item > .muted, html body.tv-ui #page .set-group .set-item .set-val {
+}html body.tv-ui.light #page .set-group .set-item > .muted,
+html body.tv-ui.light #page .set-group .set-item .set-val{
   flex: none !important; font-size: 15px !important; color: #64748b !important; max-width: 34% !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
-}
-html body.tv-ui #page .set-group .set-item > .chevron, html body.tv-ui #page .set-group .set-item > .set-chev { flex: none !important; color: #94a3b8 !important; font-size: 22px !important; }
+}html body.tv-ui.light #page .set-group .set-item > .chevron,
+html body.tv-ui.light #page .set-group .set-item > .set-chev{ flex: none !important; color: #94a3b8 !important; font-size: 22px !important; }
 
 /* Unified switch geometry (thumb never protrudes) */
 html body.tv-ui .switch, html body.tv-ui #page .set-group .switch, html body.tv-ui #page .store-item .switch {
@@ -2552,8 +2522,9 @@ html body.tv-ui .switch, html body.tv-ui #page .set-group .switch, html body.tv-
   padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 999px !important;
   background: #d9e2f0 !important; background-image: none !important; box-shadow: none !important;
   box-sizing: border-box !important; transform: none !important; outline: none !important;
-}
-html body.tv-ui .switch::after, html body.tv-ui #page .set-group .switch::after, html body.tv-ui #page .store-item .switch::after {
+}html body.tv-ui.light .switch::after,
+html body.tv-ui.light #page .set-group .switch::after,
+html body.tv-ui.light #page .store-item .switch::after{
   content: "" !important; position: absolute !important; top: 3px !important; left: 3px !important;
   width: 26px !important; height: 26px !important; min-width: 0 !important; max-width: none !important;
   margin: 0 !important; border: 0 !important; border-radius: 50% !important; background: #ffffff !important;
@@ -2563,19 +2534,15 @@ html body.tv-ui .switch::after, html body.tv-ui #page .set-group .switch::after,
 html body.tv-ui .switch.on, html body.tv-ui #page .set-group .switch.on, html body.tv-ui #page .store-item .switch.on {
   background: linear-gradient(135deg, #4d8bff, #5b6bff) !important;
 }
-html body.tv-ui .switch.on::after, html body.tv-ui #page .set-group .switch.on::after, html body.tv-ui #page .store-item .switch.on::after { left: 27px !important; }
-
-/* Settings cookie / quick pills -> clean blue capsules */
-html body.tv-ui #page .pan-quick-chip, html body.tv-ui #page .set-group .pan-quick-chip {
+html body.tv-ui .switch.on::after, html body.tv-ui #page .set-group .switch.on::after, html body.tv-ui #page .store-item .switch.on::after { left: 27px !important; }/* Settings cookie / quick pills -> clean blue capsules */
+html body.tv-ui.light #page .pan-quick-chip,
+html body.tv-ui.light #page .set-group .pan-quick-chip{
   background: #f2f6ff !important; color: #2f5bd7 !important; border: 1px solid #dbe7ff !important;
   font-size: 15px !important; font-weight: 700 !important; padding: 8px 18px !important; line-height: 1.2 !important;
   border-radius: 999px !important; box-shadow: none !important; transform: none !important;
-}
-html body.tv-ui #page .set-group .chip { font-size: 15px !important; color: #334155 !important; background: #f3f6fb !important; }
-
-/* ---------- Video sources page redesign ---------- */
-html body.tv-ui .sources-page-v3 .source-view-tabs#sourceViewTabs,
-html body.tv-ui .sources-page-v3 .source-view-tabs {
+}html body.tv-ui.light #page .set-group .chip{ font-size: 15px !important; color: #334155 !important; background: #f3f6fb !important; }/* ---------- Video sources page redesign ---------- */
+html body.tv-ui.light .sources-page-v3 .source-view-tabs#sourceViewTabs,
+html body.tv-ui.light .sources-page-v3 .source-view-tabs{
   margin: 4px 40px 18px !important; padding: 5px !important;
   height: auto !important; min-height: 0 !important;
   border-radius: 999px !important; background: #e6edf8 !important; border: 0 !important; box-shadow: none !important;
@@ -2584,13 +2551,9 @@ html body.tv-ui .sources-page-v3 .source-view-tab,
 html body.tv-ui .sources-page-v3 .source-view-tab.active {
   min-height: 46px !important; height: 46px !important; padding: 0 24px !important;
   font-size: 17px !important; font-weight: 750 !important; border-radius: 999px !important; transform: none !important;
-}
-html body.tv-ui .sources-page-v3 .source-view-tab:not(.active) { color: #475569 !important; background: transparent !important; }
-html body.tv-ui .sources-page-v3 .source-view-tab.active { background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 4px 12px rgba(24,40,84,.08) !important; }
-html body.tv-ui .sources-page-v3 .source-view-tab .dot, html body.tv-ui .sources-page-v3 .source-view-tab i { width: 8px !important; height: 8px !important; }
-
-html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn,
-html body.tv-ui .sources-page-v3 .sources-topbar-r20 .icon-btn.tv-focus {
+}html body.tv-ui.light .sources-page-v3 .source-view-tab:not(.active){ color: #475569 !important; background: transparent !important; }html body.tv-ui.light .sources-page-v3 .source-view-tab.active{ background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 4px 12px rgba(24,40,84,.08) !important; }
+html body.tv-ui .sources-page-v3 .source-view-tab .dot, html body.tv-ui .sources-page-v3 .source-view-tab i { width: 8px !important; height: 8px !important; }html body.tv-ui.light .sources-page-v3 .sources-topbar-r20 .icon-btn,
+html body.tv-ui.light .sources-page-v3 .sources-topbar-r20 .icon-btn.tv-focus{
   width: 46px !important; height: 46px !important; min-width: 46px !important; min-height: 46px !important;
   border-radius: 50% !important; background: #ffffff !important; color: #334155 !important;
   border: 1px solid #e2e8f2 !important; box-shadow: 0 3px 10px rgba(20,35,70,.05) !important;
@@ -2605,33 +2568,28 @@ html body.tv-ui .sources-page-v3 .sources-topbar-r20 .btn-primary#add.tv-focus {
   box-shadow: 0 8px 20px rgba(75, 139, 255, .24) !important; transform: none !important;
 }
 
-html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 40px 40px !important; gap: 14px !important; }
-html body.tv-ui .sources-page-v3 .store-item,
-html body.tv-ui .sources-page-v3 .store-item.tv-focus {
+html body.tv-ui .sources-page-v3 #list.rowlist { padding: 0 40px 40px !important; gap: 14px !important; }html body.tv-ui.light .sources-page-v3 .store-item,
+html body.tv-ui.light .sources-page-v3 .store-item.tv-focus{
   background: #ffffff !important; border: 1.5px solid #e8eef8 !important; border-radius: 22px !important;
   padding: 18px 22px !important; min-height: 102px !important; margin: 0 !important;
   display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 20px !important;
   box-shadow: 0 6px 20px rgba(24, 40, 84, .045) !important; transform: none !important; box-shadow: none !important;
   overflow: hidden !important; box-sizing: border-box !important;
-}
-html body.tv-ui .sources-page-v3 .store-item .store-icon {
+}html body.tv-ui.light .sources-page-v3 .store-item .store-icon{
   width: 54px !important; height: 54px !important; min-width: 54px !important; max-width: 54px !important;
   border-radius: 16px !important; font-size: 22px !important; font-weight: 800 !important; flex: none !important;
   background: linear-gradient(135deg, #e8f1ff, #eef0ff) !important; color: #2f6bff !important;
   display: grid !important; place-items: center !important; margin: 0 !important;
 }
-html body.tv-ui .sources-page-v3 .store-item .store-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
-html body.tv-ui .sources-page-v3 .store-item .store-name {
+html body.tv-ui .sources-page-v3 .store-item .store-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }html body.tv-ui.light .sources-page-v3 .store-item .store-name{
   font-size: 20px !important; font-weight: 800 !important; color: #0f172a !important; line-height: 1.3 !important;
   display: flex !important; align-items: center !important; gap: 10px !important;
   white-space: nowrap !important; overflow: hidden !important;
-}
-html body.tv-ui .sources-page-v3 .store-item .src-badge {
+}html body.tv-ui.light .sources-page-v3 .store-item .src-badge{
   font-size: 12px !important; font-weight: 700 !important; line-height: 1.3 !important; padding: 2px 8px !important;
   border-radius: 7px !important; background: #eef4ff !important; color: #2563eb !important; border: 1px solid #d8e6ff !important;
   flex: none !important;
-}
-html body.tv-ui .sources-page-v3 .store-item .store-desc {
+}html body.tv-ui.light .sources-page-v3 .store-item .store-desc{
   font-size: 15px !important; font-weight: 400 !important; color: #5b6b84 !important; line-height: 1.42 !important; margin-top: 6px !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; max-width: 100% !important;
 }
@@ -2639,10 +2597,9 @@ html body.tv-ui .sources-page-v3 .store-item .store-ver {
   font-size: 13px !important; font-weight: 500 !important; color: #7c8aa5 !important; line-height: 1.3 !important; margin-top: 4px !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important;
 }
-html body.tv-ui .sources-page-v3 .store-item .move-btns { flex: none !important; display: flex !important; flex-direction: row !important; gap: 8px !important; align-items: center !important; margin: 0 !important; }
-html body.tv-ui .sources-page-v3 .store-item .icon-btn,
-html body.tv-ui .sources-page-v3 .store-item .move-btns .icon-btn,
-html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] {
+html body.tv-ui .sources-page-v3 .store-item .move-btns { flex: none !important; display: flex !important; flex-direction: row !important; gap: 8px !important; align-items: center !important; margin: 0 !important; }html body.tv-ui.light .sources-page-v3 .store-item .icon-btn,
+html body.tv-ui.light .sources-page-v3 .store-item .move-btns .icon-btn,
+html body.tv-ui.light .sources-page-v3 .store-item .icon-btn.small[data-a="more"]{
   width: 40px !important; height: 40px !important; min-width: 40px !important; max-width: 40px !important;
   min-height: 40px !important; max-height: 40px !important;
   border-radius: 12px !important; background: #f1f5fb !important; color: #475569 !important;
@@ -2691,49 +2648,38 @@ html body.tv-ui .plugin-center-page .ph-topbar .ph-btn,
 html body.tv-ui .plugin-center-page .ph-topbar .ph-btn.tv-focus {
   height: 44px !important; min-height: 44px !important; padding: 0 22px !important; font-size: 16px !important; font-weight: 700 !important;
   border-radius: 999px !important; transform: none !important; box-shadow: none !important;
-}
-html body.tv-ui .plugin-center-page .ph-btn.ghost { background: #eef4ff !important; color: #2563eb !important; border: 1px solid #d8e6ff !important; }
-html body.tv-ui .plugin-center-page .ph-btn.soft { background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }
-html body.tv-ui .plugin-center-page .ph-topbar .icon-btn { width: 46px !important; height: 46px !important; background: #ffffff !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }
-html body.tv-ui .plugin-center-page #ph-hero { margin-top: 8px !important; }
-html body.tv-ui .plugin-center-page #ph-hero > div, html body.tv-ui .plugin-center-page .ph-hero-card {
+}html body.tv-ui.light .plugin-center-page .ph-btn.ghost{ background: #eef4ff !important; color: #2563eb !important; border: 1px solid #d8e6ff !important; }html body.tv-ui.light .plugin-center-page .ph-btn.soft{ background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }html body.tv-ui.light .plugin-center-page .ph-topbar .icon-btn{ width: 46px !important; height: 46px !important; background: #ffffff !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; }
+html body.tv-ui .plugin-center-page #ph-hero { margin-top: 8px !important; }html body.tv-ui.light .plugin-center-page #ph-hero > div,
+html body.tv-ui.light .plugin-center-page .ph-hero-card{
   max-width: none !important; width: 100% !important; border-radius: 24px !important; padding: 24px 28px !important; box-sizing: border-box !important;
   background: linear-gradient(120deg, #eef4ff 0%, #f6f2ff 100%) !important; border: 1px solid #dde8ff !important; box-shadow: none !important;
 }
 html body.tv-ui .plugin-center-page .ph-tag { font-size: 12px !important; font-weight: 700 !important; padding: 4px 11px !important; border-radius: 999px !important; box-shadow: none !important; line-height: 1.2 !important; }
-html body.tv-ui .plugin-center-page .ph-sec-head { margin-top: 22px !important; }
-html body.tv-ui .plugin-center-page .ph-sec-title { font-size: 21px !important; font-weight: 800 !important; color: #0f172a !important; }
-html body.tv-ui .plugin-center-page .ph-sec-head .ph-btn { background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; height: 40px !important; font-size: 15px !important; border-radius: 999px !important; }
+html body.tv-ui .plugin-center-page .ph-sec-head { margin-top: 22px !important; }html body.tv-ui.light .plugin-center-page .ph-sec-title{ font-size: 21px !important; font-weight: 800 !important; color: #0f172a !important; }html body.tv-ui.light .plugin-center-page .ph-sec-head .ph-btn{ background: #f1f5fb !important; color: #334155 !important; border: 1px solid #e2e8f2 !important; height: 40px !important; font-size: 15px !important; border-radius: 999px !important; }
 html body.tv-ui .plugin-center-page .ph-grid { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 20px !important; margin-top: 16px !important; }
 
-html body.tv-ui .category-filter-row { padding: 6px 0 !important; align-items: center !important; gap: 14px !important; }
-html body.tv-ui .category-filter-row > :first-child {
+html body.tv-ui .category-filter-row { padding: 6px 0 !important; align-items: center !important; gap: 14px !important; }html body.tv-ui.light .category-filter-row > :first-child{
   color: #334155 !important; font-size: 16px !important; font-weight: 700 !important; opacity: 1 !important; min-width: 54px !important;
 }
 html body.tv-ui #page .tabs.library-merged-tabs {
   background: #e8eef8 !important; border: 0 !important; border-radius: 999px !important; padding: 5px !important; box-shadow: none !important;
   margin: 4px 40px 12px !important; width: auto !important; display: inline-flex !important;
-}
-html body.tv-ui #page .tabs.library-merged-tabs .tab {
+}html body.tv-ui.light #page .tabs.library-merged-tabs .tab{
   min-height: 40px !important; height: 40px !important; padding: 0 26px !important; font-size: 16px !important; font-weight: 700 !important;
   border-radius: 999px !important; background: transparent !important; color: #475569 !important; border: 0 !important; box-shadow: none !important; transform: none !important;
-}
-html body.tv-ui #page .tabs.library-merged-tabs .tab.active { background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 3px 10px rgba(24,40,84,.08) !important; }
+}html body.tv-ui.light #page .tabs.library-merged-tabs .tab.active{ background: #ffffff !important; color: #1d4ed8 !important; box-shadow: 0 3px 10px rgba(24,40,84,.08) !important; }
 
 html body.tv-ui #page .tabs.category-type-tabs {
   background: #e8eef8 !important; border-radius: 999px !important; padding: 5px !important; margin: 6px 40px 12px !important;
   border: 0 !important; box-shadow: none !important; gap: 6px !important;
-}
-html body.tv-ui #page .tabs.category-type-tabs .tab {
+}html body.tv-ui.light #page .tabs.category-type-tabs .tab{
   height: 46px !important; min-height: 46px !important; font-size: 17px !important; font-weight: 750 !important;
   border-radius: 999px !important; color: #475569 !important; background: transparent !important; border: 0 !important; box-shadow: none !important; transform: none !important;
 }
 html body.tv-ui #page .tabs.category-type-tabs .tab.active {
   background: linear-gradient(135deg, #4b8bff, #5b6bff) !important; color: #ffffff !important; box-shadow: 0 4px 12px rgba(75,139,255,.22) !important;
-}
-html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] { color: #334155 !important; }
-html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] svg { width: 20px !important; height: 20px !important; opacity: 1 !important; }
-html body.tv-ui #page .set-group .set-item > .muted { color: #475569 !important; font-weight: 600 !important; }
+}html body.tv-ui.light .sources-page-v3 .store-item .icon-btn.small[data-a="more"]{ color: #334155 !important; }
+html body.tv-ui .sources-page-v3 .store-item .icon-btn.small[data-a="more"] svg { width: 20px !important; height: 20px !important; opacity: 1 !important; }html body.tv-ui.light #page .set-group .set-item > .muted{ color: #475569 !important; font-weight: 600 !important; }
 
 
 /* r23 TV compact 1920 fixed-viewport overhaul: tiny notice buttons, compact settings & video source, toast never overlaps loading */
@@ -2799,8 +2745,7 @@ html body.tv-ui .remote-dialog .remote-content {
   padding: 14px 24px 12px !important;
   margin: 0 !important;
   box-sizing: border-box !important;
-}
-html body.tv-ui .remote-dialog .remote-notice-text {
+}html body.tv-ui.light .remote-dialog .remote-notice-text{
   display: block !important;
   font-size: 16px !important;
   line-height: 1.6 !important;
@@ -2812,8 +2757,7 @@ html body.tv-ui .remote-dialog .remote-notice-text {
   overflow-wrap: anywhere !important;
   word-break: break-word !important;
 }
-html body.tv-ui .remote-dialog .remote-content a { font-size: inherit !important; }
-html body.tv-ui .remote-dialog .notice-mute-tip {
+html body.tv-ui .remote-dialog .remote-content a { font-size: inherit !important; }html body.tv-ui.light .remote-dialog .notice-mute-tip{
   display: block !important;
   margin: 12px 0 0 !important;
   padding: 7px 11px !important;
@@ -2895,24 +2839,21 @@ html body.tv-ui #page .set-group .set-item .set-icon {
   border-radius: 10px !important; flex: none !important; display: flex !important; align-items: center !important; justify-content: center !important;
 }
 html body.tv-ui #page .set-group .set-item .set-icon svg { width: 19px !important; height: 19px !important; }
-html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }
-html body.tv-ui #page .set-group .set-item .set-label {
+html body.tv-ui #page .set-group .set-item .set-body { flex: 1 1 auto !important; min-width: 0 !important; padding: 0 !important; margin: 0 !important; }html body.tv-ui.light #page .set-group .set-item .set-label{
   font-size: 15.5px !important; font-weight: 700 !important; line-height: 1.3 !important; margin: 0 !important; padding: 0 !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; color: #0f172a !important;
-}
-html body.tv-ui #page .set-group .set-item .set-sub {
+}html body.tv-ui.light #page .set-group .set-item .set-sub{
   font-size: 12px !important; font-weight: 400 !important; line-height: 1.35 !important; margin: 3px 0 0 !important; padding: 0 !important;
   white-space: nowrap !important; overflow: hidden !important; text-overflow: ellipsis !important; color: #5b6b84 !important;
-}
-html body.tv-ui #page .set-group .set-item .set-value {
+}html body.tv-ui.light #page .set-group .set-item .set-value{
   flex: none !important; font-size: 12px !important; font-weight: 700 !important; line-height: 1 !important;
   color: #2563eb !important; background: #eff6ff !important; border: 1px solid #dbeafe !important;
   padding: 5px 10px !important; border-radius: 999px !important; max-width: 28% !important; margin-left: 4px !important;
 }
 html body.tv-ui #page .set-group .set-item > .muted, html body.tv-ui #page .set-group .set-item .set-val {
   font-size: 12px !important; max-width: 30% !important; margin-left: auto !important;
-}
-html body.tv-ui #page .set-group .set-item > .chevron, html body.tv-ui #page .set-group .set-item .set-arrow {
+}html body.tv-ui.light #page .set-group .set-item > .chevron,
+html body.tv-ui.light #page .set-group .set-item .set-arrow{
   width: 15px !important; height: 15px !important; flex: none !important; color: #94a3b8 !important; margin-left: 0 !important;
 }
 html body.tv-ui .switch, html body.tv-ui #page .set-group .switch {
@@ -2927,8 +2868,8 @@ html body.tv-ui .switch.on::after, html body.tv-ui #page .set-group .switch.on::
 
 html body.tv-ui #page .pan-quick-grid {
   display: flex !important; flex-wrap: wrap !important; gap: 8px !important; padding: 10px 18px 10px !important; margin: 0 !important;
-}
-html body.tv-ui #page .pan-quick-chip, html body.tv-ui #page .set-group .pan-quick-chip {
+}html body.tv-ui.light #page .pan-quick-chip,
+html body.tv-ui.light #page .set-group .pan-quick-chip{
   flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important; justify-content: center !important;
   height: 28px !important; min-height: 28px !important; max-height: 28px !important;
   padding: 0 14px !important; margin: 0 !important;
@@ -3013,8 +2954,7 @@ html body.tv-ui .sources-page-v3 .store-item > .switch {
 html body.tv-ui .sources-page-v3 .store-item > .icon-btn.small[data-a="more"],
 html body.tv-ui .sources-page-v3 .store-item > button.icon-btn {
   position: relative !important; right: auto !important; left: auto !important; margin: 0 !important; opacity: 1 !important; flex: 0 0 30px !important;
-}
-html body.tv-ui .sources-page-v3 .store-item > .icon-btn.small[data-a="more"] svg { opacity: 1 !important; color: #334155 !important; stroke-width: 2.5 !important; }
+}html body.tv-ui.light .sources-page-v3 .store-item > .icon-btn.small[data-a="more"] svg{ opacity: 1 !important; color: #334155 !important; stroke-width: 2.5 !important; }
 
 
 
@@ -3277,3 +3217,607 @@ body.tv-ui .ymcp-card .ymcp-hex.tv-focus { border-color: #f5c518 !important; out
 body.tv-ui #novel-reader .nr-switch.tv-focus, body.tv-ui #cr-root .cr-switch.tv-focus { filter: brightness(1.18) drop-shadow(0 0 6px rgba(245,197,24,.55)); }
 body.tv-ui #novel-reader .nr-toc-item.tv-focus, body.tv-ui #cr-root .cr-toc-item.tv-focus { background: rgba(245,197,24,.22) !important; color: #ffe58a !important; }
 body.tv-ui .ymcp-mask { z-index: 2147481500 !important; }
+
+
+/* === r42 TV 大屏可读性整体放大与文字清晰化（配合 width=1440 视口缩放） === */
+body.tv-ui { font-size: 16px !important; }
+body.tv-ui .chip, body.tv-ui .source-sheet-filter .chip, body.tv-ui .filter-chip { font-size: 15px !important; min-height: 38px !important; padding: 5px 15px !important; border-radius: 19px !important; }
+body.tv-ui .src-v6-item { min-height: 62px !important; padding: 11px 14px !important; gap: 12px !important; }
+body.tv-ui .src-v6-name { font-size: 17px !important; line-height: 1.35 !important; }
+body.tv-ui .src-v6-desc { font-size: 14px !important; line-height: 1.35 !important; margin-top: 4px !important; }
+body.tv-ui .src-v6-status { font-size: 14px !important; }
+body.tv-ui .src-badge, body.tv-ui .badge { font-size: 12.5px !important; }
+body.tv-ui .source-sheet-empty { font-size: 16px !important; line-height: 1.6 !important; }
+body.tv-ui .sheet-title, body.tv-ui .modal-title, body.tv-ui .dialog-title { font-size: 21px !important; }
+body.tv-ui .sheet-body, body.tv-ui .sheet { max-height: 88vh !important; }
+body.tv-ui .btn, body.tv-ui button.btn { font-size: 16px !important; min-height: 44px !important; padding: 9px 20px !important; }
+body.tv-ui .icon-btn { min-width: 40px !important; min-height: 40px !important; }
+body.tv-ui .topbar-title, body.tv-ui .page-title, body.tv-ui .tv-page-title { font-size: 22px !important; }
+body.tv-ui .card-title, body.tv-ui .item-title, body.tv-ui .grid-card-title { font-size: 16px !important; line-height: 1.35 !important; }
+body.tv-ui .card-meta, body.tv-ui .item-meta, body.tv-ui .card-sub, body.tv-ui .d-meta, body.tv-ui .detail-meta { font-size: 14px !important; }
+body.tv-ui .ph-title { font-size: 17px !important; }
+body.tv-ui #ph-grid .ph-card-desc { font-size: 14px !important; line-height: 20px !important; height: 40px !important; min-height: 40px !important; max-height: 40px !important; }
+body.tv-ui .ph-btn { font-size: 14px !important; padding: 8px 14px !important; }
+body.tv-ui .d-play-btn, body.tv-ui .detail-play-btn { font-size: 18px !important; height: 56px !important; }
+body.tv-ui .d-sub-btn, body.tv-ui .ep-item, body.tv-ui .chapter-item { font-size: 15px !important; min-height: 42px !important; }
+body.tv-ui .set-row, body.tv-ui .settings-item, body.tv-ui .menu-item { font-size: 16px !important; min-height: 50px !important; }
+body.tv-ui .ymcp-input, body.tv-ui input[type="text"], body.tv-ui input[type="search"] { font-size: 16px !important; }
+body.tv-ui .player-ctrl-btn, body.tv-ui .pc-btn, body.tv-ui .p-ctrl-btn { min-width: 44px !important; min-height: 44px !important; }
+
+/* r42 补充：详情页主按钮与导航按钮电视可读性 */
+body.tv-ui .d-play-btn, body.tv-ui .d-play-btn * { font-size: 20px !important; font-weight: 700 !important; }
+body.tv-ui .d-play-btn .sub, body.tv-ui .d-play-btn small { font-size: 15px !important; font-weight: 500 !important; }
+body.tv-ui .v3-src-btn { font-size: 15px !important; min-height: 42px !important; }
+body.tv-ui .d-actions-btn, body.tv-ui .detail-act-btn { font-size: 15px !important; min-height: 48px !important; }
+
+/* r50: 26 字母 + 清空/退格/回车/空格/搜索 5 行键盘精确适配 13.1rem 面板 */
+body.tv-ui .tv-search-page .tv-search-assist { grid-template-columns: minmax(0, 1fr) minmax(0, 1.38fr); }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-row { gap: 0.28rem; }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-row + .tv-kbd-row { margin-top: 0.26rem; }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-key { height: 1.98rem; min-width: 0; padding: 0 0.2rem; font-size: 0.92rem; border-radius: 0.62rem; flex: 1 1 0; }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-key.tv-kbd-space { flex: 2 1 0; max-width: none; min-width: 4rem; }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-key.tv-kbd-enter { flex: 2.2 1 0; min-width: 5rem; }
+body.tv-ui .tv-pinyin-kbd .tv-kbd-key.tv-kbd-fn { flex: 1.4 1 0; min-width: 3.4rem; font-size: 0.8rem; }
+body.tv-ui .tv-suggest-source { cursor: pointer; }
+
+/* === r52 TV deep/light full theme adapt === */
+/* --- Dark topbar & nav active contrast --- */
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-topbar-glass {
+  background: linear-gradient(165deg, rgba(28, 36, 56, 0.95), rgba(20, 27, 44, 0.92)) !important;
+  border-color: rgba(120, 145, 205, 0.24) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item span,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-brand-name,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-clock {
+  color: #e8eefb !important; -webkit-text-fill-color: #e8eefb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item svg { color: #c7d6f5 !important; }
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active {
+  background: linear-gradient(160deg, #5b9dff 0%, #4c66ff 100%) !important;
+  box-shadow: 0 0.4rem 1.2rem rgba(76, 102, 255, 0.38) !important;
+  color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active span,
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active svg {
+  color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.tv-focus:not(.active) {
+  background: rgba(255, 255, 255, 0.16) !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-nav-item.active.tv-focus {
+  background: linear-gradient(160deg, #6ba8ff, #526dff) !important; color: #ffffff !important; -webkit-text-fill-color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-search-box {
+  background: rgba(255, 255, 255, 0.09) !important; color: #e8eefb !important; border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #tv-topbar .tv-search-box * { color: #e8eefb !important; }
+
+/* --- Dark background --- */
+html body.tv-ui:not(.light):not(.tv-light):not(.native-video),
+html body.tv-ui:not(.light):not(.tv-light) #app {
+  background: linear-gradient(180deg, #0e1320 0%, #131a2b 100%) !important;
+}
+
+/* --- Dark settings groups (override hardcoded white in r42/r45 patches) --- */
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group[data-design] {
+  background: rgba(26, 34, 54, 0.94) !important; background-image: none !important;
+  border: 1px solid rgba(120, 145, 205, 0.2) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-group-title,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group.pan-settings-group .set-group-title {
+  background: transparent !important; background-image: none !important;
+  color: #8fbaff !important; border-bottom-color: rgba(255, 255, 255, 0.07) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item.clickable,
+html body.tv-ui:not(.light):not(.tv-light) #page .store-item {
+  background: transparent !important; background-image: none !important;
+  border-top-color: rgba(255, 255, 255, 0.06) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.06) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item.clickable.tv-focus,
+html body.tv-ui:not(.light):not(.tv-light) #page .store-item.tv-focus {
+  background: rgba(70, 120, 255, 0.18) !important;
+  box-shadow: inset 0 0 0 1.5px rgba(120, 170, 255, 0.5) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-label,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item strong,
+html body.tv-ui:not(.light):not(.tv-light) .store-name {
+  color: #f1f5fb !important; -webkit-text-fill-color: #f1f5fb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-sub,
+html body.tv-ui:not(.light):not(.tv-light) .store-desc {
+  color: rgba(205, 218, 245, 0.64) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-value {
+  color: #9cc2ff !important; background: rgba(59, 110, 246, 0.2) !important; border: 1px solid rgba(110, 160, 255, 0.3) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item > .muted,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-val {
+  color: rgba(205, 218, 245, 0.72) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item > .chevron,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-arrow,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item > .set-chev { color: rgba(205, 218, 245, 0.5) !important; }
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-icon,
+html body.tv-ui:not(.light):not(.tv-light) .set-icon {
+  background: rgba(91, 157, 255, 0.14) !important; color: #8fbaff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-icon svg { stroke: #8fbaff !important; color: #8fbaff !important; }
+
+/* --- Switches in dark --- */
+html body.tv-ui:not(.light):not(.tv-light) .switch,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .switch,
+html body.tv-ui:not(.light):not(.tv-light) #page .store-item .switch { background: #3b4766 !important; background-image: none !important; }
+html body.tv-ui:not(.light):not(.tv-light) .switch.on,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .switch.on { background: linear-gradient(135deg, #4d8bff, #5b6bff) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .switch::after { background: #ffffff !important; }
+
+/* --- Dark chips, tabs, scope pills (incl. netdisk/search source tabs in screenshot) --- */
+html body.tv-ui:not(.light):not(.tv-light) #app .chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) #app .tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .scope-tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .discover-main-tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .discover-subtab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .filter-chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .ps-chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .source-view-tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .source-sheet-filter .chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) .choice-chip:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .chip,
+html body.tv-ui:not(.light):not(.tv-light) #page .pan-quick-chip {
+  background: rgba(34, 44, 70, 0.94) !important; background-image: none !important;
+  color: #dce6fa !important; -webkit-text-fill-color: #dce6fa !important;
+  border: 1px solid rgba(125, 150, 210, 0.24) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .chip:not(.active) *,
+html body.tv-ui:not(.light):not(.tv-light) .scope-tab:not(.active) *,
+html body.tv-ui:not(.light):not(.tv-light) .tab:not(.active) * { color: inherit !important; }
+html body.tv-ui:not(.light):not(.tv-light) .chip.active,
+html body.tv-ui:not(.light):not(.tv-light) .scope-tab.active,
+html body.tv-ui:not(.light):not(.tv-light) .tab.active:not(.tv-nav-item),
+html body.tv-ui:not(.light):not(.tv-light) .source-view-tab.active,
+html body.tv-ui:not(.light):not(.tv-light) .source-view-tabs .source-view-tab.active {
+  background: linear-gradient(135deg, #4b8bff, #5b6bff) !important; background-image: linear-gradient(135deg, #4b8bff, #5b6bff) !important;
+  color: #ffffff !important; -webkit-text-fill-color: #ffffff !important; border-color: transparent !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .chip.active *,
+html body.tv-ui:not(.light):not(.tv-light) .scope-tab.active *,
+html body.tv-ui:not(.light):not(.tv-light) .source-view-tab.active * { color: #ffffff !important; }
+html body.tv-ui:not(.light):not(.tv-light) .source-view-tabs,
+html body.tv-ui:not(.light):not(.tv-light) .sources-page-v3 .source-view-tabs { background: rgba(20, 27, 44, 0.9) !important; border: 1px solid rgba(120, 145, 205, 0.16) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .tabs, html body.tv-ui:not(.light):not(.tv-light) .catalog-nav { border-bottom-color: rgba(255, 255, 255, 0.08) !important; }
+
+/* --- Dark cards, panels, lists --- */
+html body.tv-ui:not(.light):not(.tv-light) .store-item,
+html body.tv-ui:not(.light):not(.tv-light) .sources-page-v3 .store-item {
+  background: rgba(26, 34, 54, 0.94) !important; border: 1px solid rgba(120, 145, 205, 0.18) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .search-group,
+html body.tv-ui:not(.light):not(.tv-light) .ps-section,
+html body.tv-ui:not(.light):not(.tv-light) .ps-row,
+html body.tv-ui:not(.light):not(.tv-light) .detail-desc,
+html body.tv-ui:not(.light):not(.tv-light) .ep-panel-embed,
+html body.tv-ui:not(.light):not(.tv-light) .source-row,
+html body.tv-ui:not(.light):not(.tv-light) .cache-group,
+html body.tv-ui:not(.light):not(.tv-light) .cache-hero,
+html body.tv-ui:not(.light):not(.tv-light) .kernel-card,
+html body.tv-ui:not(.light):not(.tv-light) .live-cat,
+html body.tv-ui:not(.light):not(.tv-light) .library-node,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option,
+html body.tv-ui:not(.light):not(.tv-light) .appearance-choice {
+  background: rgba(28, 37, 60, 0.9) !important; background-image: none !important;
+  color: #eef2fb !important; border-color: rgba(120, 145, 205, 0.18) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .card-title,
+html body.tv-ui:not(.light):not(.tv-light) .topbar-title,
+html body.tv-ui:not(.light):not(.tv-light) .page-title,
+html body.tv-ui:not(.light):not(.tv-light) .detail-title,
+html body.tv-ui:not(.light):not(.tv-light) .empty-title { color: #f1f5fb !important; }
+html body.tv-ui:not(.light):not(.tv-light) .card-meta, html body.tv-ui:not(.light):not(.tv-light) .card-sub { color: rgba(205, 218, 245, 0.64) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .source-tile,
+html body.tv-ui:not(.light):not(.tv-light) .source-tile.tv-focus { background: rgba(28, 37, 60, 0.95) !important; color: #f1f5fb !important; }
+
+/* --- Dark popups / sheets / dialogs / ymv3 panels --- */
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-sheet,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-head,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-body,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-foot,
+html body.tv-ui:not(.light):not(.tv-light) .sheet,
+html body.tv-ui:not(.light):not(.tv-light) .sheet-box,
+html body.tv-ui:not(.light):not(.tv-light) .dialog,
+html body.tv-ui:not(.light):not(.tv-light) .modal,
+html body.tv-ui:not(.light):not(.tv-light) .popup-menu,
+html body.tv-ui:not(.light):not(.tv-light) .dropdown-menu,
+html body.tv-ui:not(.light):not(.tv-light) .menu-pop,
+html body.tv-ui:not(.light):not(.tv-light) .app-menu,
+html body.tv-ui:not(.light):not(.tv-light) .tv-quick-panel {
+  background: #1b2338 !important; background-color: #1b2338 !important; background-image: none !important;
+  color: #eef2fb !important; border-color: rgba(125, 150, 210, 0.24) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .sheet-title,
+html body.tv-ui:not(.light):not(.tv-light) .dialog-title,
+html body.tv-ui:not(.light):not(.tv-light) .modal-title,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-title,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel h3 { color: #ffffff !important; }
+html body.tv-ui:not(.light):not(.tv-light) .sheet-grip { background: rgba(255, 255, 255, 0.22) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-x,
+html body.tv-ui:not(.light):not(.tv-light) .icon-btn:not(.btn-primary) { background-color: rgba(255, 255, 255, 0.1) !important; color: #e8eefb !important; }
+html body.tv-ui:not(.light):not(.tv-light) .sheet .set-item,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .set-item,
+html body.tv-ui:not(.light):not(.tv-light) .dialog .set-item { background: transparent !important; color: #eef2fb !important; border-bottom-color: rgba(255, 255, 255, 0.08) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .sheet .set-item .set-label,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .set-item .set-label,
+html body.tv-ui:not(.light):not(.tv-light) .dialog .set-item .set-label { color: #f1f5fb !important; }
+html body.tv-ui:not(.light):not(.tv-light) .btn:not(.btn-primary):not(.btn-danger),
+html body.tv-ui:not(.light):not(.tv-light) button.btn:not(.btn-primary):not(.btn-danger) {
+  background: rgba(255, 255, 255, 0.09) !important; color: #eef2fb !important; border-color: rgba(255, 255, 255, 0.15) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .player-stage .btn { background: rgba(20, 26, 44, 0.78) !important; color: #fff !important; }
+
+/* --- Dark inputs --- */
+html body.tv-ui:not(.light):not(.tv-light) input[type="text"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="search"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="password"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="number"],
+html body.tv-ui:not(.light):not(.tv-light) textarea,
+html body.tv-ui:not(.light):not(.tv-light) .text-input {
+  background: #121a2d !important; color: #f1f5fb !important; -webkit-text-fill-color: #f1f5fb !important;
+  border-color: rgba(125, 150, 210, 0.28) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .searchbar { background: rgba(34, 44, 70, 0.95) !important; color: #f1f5fb !important; border-color: rgba(120, 145, 205, 0.24) !important; }
+html body.tv-ui:not(.light):not(.tv-light) .searchbar input { background: transparent !important; color: #f1f5fb !important; }
+
+/* --- Plugin center in dark --- */
+html body.tv-ui:not(.light):not(.tv-light) .plugin-center-page .ph-topbar,
+html body.tv-ui:not(.light):not(.tv-light) .plugin-center-page .ph-banner,
+html body.tv-ui:not(.light):not(.tv-light) .plugin-center-page .ph-sec-head {
+  background: rgba(26, 34, 54, 0.94) !important; border-color: rgba(120, 145, 205, 0.18) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .plugin-center-page .ph-btn.ghost,
+html body.tv-ui:not(.light):not(.tv-light) .plugin-center-page .ph-btn.soft {
+  background: rgba(91, 157, 255, 0.14) !important; color: #9cc2ff !important; border: 1px solid rgba(110, 160, 255, 0.28) !important;
+}
+
+/* --- Light mode guarantees (keep crisp) --- */
+html body.tv-ui.light #page .set-group { background: #ffffff !important; border-color: #e6edf8 !important; }
+html body.tv-ui.light #page .set-group .set-item { background: #ffffff !important; }
+html body.tv-ui.light #page .set-group .set-item.clickable.tv-focus { background: #f5f8ff !important; box-shadow: inset 0 0 0 2px rgba(75, 139, 255, 0.4) !important; }
+html body.tv-ui.light #page .set-group .set-item .set-label { color: #0f172a !important; }
+html body.tv-ui.light #page .set-group .set-item .set-sub { color: #5b6b84 !important; }
+html body.tv-ui.light #tv-topbar .tv-nav-item.active { background: linear-gradient(160deg, #5b9dff 0%, #4c66ff 100%) !important; color: #fff !important; }
+html body.tv-ui.light #tv-topbar .tv-nav-item.active span, html body.tv-ui.light #tv-topbar .tv-nav-item.active svg { color: #fff !important; }
+html body.tv-ui.light .ymv3-panel { background: #ffffff !important; color: #0f172a !important; }
+html body.tv-ui.light .store-item { background: #ffffff !important; }
+
+
+/* === r52 TV extra card/seg fix === */
+html body.tv-ui:not(.light):not(.tv-light) .card,
+html body.tv-ui:not(.light):not(.tv-light) .category-card,
+html body.tv-ui:not(.light):not(.tv-light) .discover-card {
+  background-color: rgba(24, 32, 52, 0.96) !important;
+  background-image: none !important;
+  color: #eef2fb !important;
+  border-color: rgba(255,255,255,.1) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .card.tv-focus,
+html body.tv-ui:not(.light):not(.tv-light) .category-card.tv-focus,
+html body.tv-ui:not(.light):not(.tv-light) .card:focus-visible,
+html body.tv-ui:not(.light):not(.tv-light) .category-card:focus-visible {
+  background-color: rgba(36, 48, 80, 0.98) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(91,157,255,.75), 0 10px 28px rgba(0,0,0,.45) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .category-card .card-title,
+html body.tv-ui:not(.light):not(.tv-light) .category-card .card-sub,
+html body.tv-ui:not(.light):not(.tv-light) .card .card-meta,
+html body.tv-ui:not(.light):not(.tv-light) .card .sub {
+  color: #dce6f8 !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .discover-main-tabs-wrap,
+html body.tv-ui:not(.light):not(.tv-light) .discover-main-tabs,
+html body.tv-ui:not(.light):not(.tv-light) .discover-seg,
+html body.tv-ui:not(.light):not(.tv-light) .seg-tabs,
+html body.tv-ui:not(.light):not(.tv-light) .tabs-pill {
+  background-color: rgba(255,255,255,.09) !important;
+  background-image: none !important;
+  border-color: rgba(255,255,255,.14) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .discover-main-tab.active,
+html body.tv-ui:not(.light):not(.tv-light) .discover-subtab.active {
+  background: linear-gradient(135deg,#ff5f9e,#ff3d88) !important;
+  background-image: linear-gradient(135deg,#ff5f9e,#ff3d88) !important;
+  color: #ffffff !important;
+}
+
+/* r53 TV deep mode complete crisp adapt */
+html body.tv-ui:not(.light):not(.tv-light) {
+  --bg: #0e141f !important;
+  --bg2: #121a28 !important;
+  --surface: #192132 !important;
+  --surface2: #212b40 !important;
+  --surface3: #2a3650 !important;
+  --card: #192132 !important;
+  --card-bg: #192132 !important;
+  --text: #eef2fb !important;
+  --text1: #eef2fb !important;
+  --text2: #c2cddd !important;
+  --text3: #94a1b8 !important;
+  --muted: #94a1b8 !important;
+  --line: rgba(255, 255, 255, 0.11) !important;
+  --border: rgba(255, 255, 255, 0.13) !important;
+  --primary: #5b8cff !important;
+  --accent: #ff5c8a !important;
+  color: #eef2fb !important;
+  background-color: #0e141f !important;
+}
+/* 1) All modal backdrops & masks: dim background only, NEVER blur anything underneath */
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-backdrop,
+html body.tv-ui:not(.light):not(.tv-light) .sheet-mask,
+html body.tv-ui:not(.light):not(.tv-light) .dialog-mask,
+html body.tv-ui:not(.light):not(.tv-light) .remote-mask,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-mask,
+html body.tv-ui:not(.light):not(.tv-light) .mask {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+html body.tv-ui.remote-open #app { filter: brightness(0.62) !important; }
+
+/* 2) Opaque solid dark panels & cards for every dialog / menu / sheet / drawer */
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-sheet,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-center,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-compact,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-wide,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel.mode-right,
+html body.tv-ui:not(.light):not(.tv-light) .sheet,
+html body.tv-ui:not(.light):not(.tv-light) #overlay-root > .sheet,
+html body.tv-ui:not(.light):not(.tv-light) .dialog,
+html body.tv-ui:not(.light):not(.tv-light) .modal,
+html body.tv-ui:not(.light):not(.tv-light) .remote-dialog,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-card,
+html body.tv-ui:not(.light):not(.tv-light) .tv-quick-card,
+html body.tv-ui:not(.light):not(.tv-light) .ctx-menu,
+html body.tv-ui:not(.light):not(.tv-light) .context-menu,
+html body.tv-ui:not(.light):not(.tv-light) .menu-panel {
+  background: #1a2336 !important;
+  background-image: none !important;
+  color: #eef2fb !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.62) !important;
+  opacity: 1 !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-head,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-body,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-foot,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .ymv3-foot-pin,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel [class*="body"],
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel [class*="head"],
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel [class*="foot"],
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel [class*="group"] {
+  background: transparent !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: #eef2fb !important;
+}
+
+/* 3) Sharp, high-contrast typography inside all dialogs & menus */
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-title,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-head h3,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel h3,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel h4,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel strong,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel legend,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel [class*="label"],
+html body.tv-ui:not(.light):not(.tv-light) .sheet-title,
+html body.tv-ui:not(.light):not(.tv-light) .remote-header h2,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-title {
+  color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-body,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-body div,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-body p,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-confirm-text,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option .set-label,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option span,
+html body.tv-ui:not(.light):not(.tv-light) .set-item .set-label,
+html body.tv-ui:not(.light):not(.tv-light) .remote-content,
+html body.tv-ui:not(.light):not(.tv-light) .remote-content *,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-card,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-card label,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-card span {
+  color: #eef2fb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .set-sub,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option .set-sub,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .set-sub,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-muted,
+html body.tv-ui:not(.light):not(.tv-light) .ymcp-tip {
+  color: #b6c2d9 !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .choice-option {
+  background: #212b40 !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  border-radius: 0.9rem !important;
+  margin-bottom: 0.55rem !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .choice-option.chosen,
+html body.tv-ui:not(.light):not(.tv-light) .set-item.active,
+html body.tv-ui:not(.light):not(.tv-light) .set-item.chosen {
+  background: rgba(79, 124, 255, 0.26) !important;
+  border-color: #5b8cff !important;
+  color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .choice-option.chosen .set-label,
+html body.tv-ui:not(.light):not(.tv-light) .choice-option.chosen span,
+html body.tv-ui:not(.light):not(.tv-light) .set-item.chosen .set-label {
+  color: #ffffff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-check,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-check svg {
+  color: #6ea1ff !important;
+  stroke: #6ea1ff !important;
+}
+/* Buttons in dialogs */
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-btn,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-btn.ghost,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .btn:not(.btn-primary):not(.primary):not(.danger) {
+  background: #26324a !important;
+  background-image: none !important;
+  color: #eef2fb !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-btn.solid,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .btn-primary,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-panel .btn.primary {
+  background: #4f7cff !important;
+  background-image: none !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-btn.danger {
+  background: rgba(255, 92, 108, 0.20) !important;
+  color: #ff9ea8 !important;
+  border-color: rgba(255, 110, 120, 0.35) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-x {
+  background: #26324a !important;
+  color: #e8eefc !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-grip i { background: rgba(255,255,255,.32) !important; }
+
+/* Inputs / textareas / selects: dark bg + bright text, never light-on-light */
+html body.tv-ui:not(.light):not(.tv-light) input[type="text"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="password"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="url"],
+html body.tv-ui:not(.light):not(.tv-light) input[type="number"],
+html body.tv-ui:not(.light):not(.tv-light) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html body.tv-ui:not(.light):not(.tv-light) textarea,
+html body.tv-ui:not(.light):not(.tv-light) select,
+html body.tv-ui:not(.light):not(.tv-light) .ymv3-input {
+  background: #141c2b !important;
+  background-image: none !important;
+  color: #f2f6ff !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) input::placeholder,
+html body.tv-ui:not(.light):not(.tv-light) textarea::placeholder {
+  color: #8fa0bd !important;
+}
+
+/* 4) Native home / topbar controls in dark mode: override liquid-glass white-on-white */
+html body.tv-ui:not(.light):not(.tv-light) #page .topbar,
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-topbar {
+  background: rgba(13, 19, 31, 0.96) !important;
+  background-image: none !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-src-btn,
+html body.tv-ui:not(.light):not(.tv-light) #page #src-chip,
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar .pcu-src-btn,
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar #src-chip {
+  background: #1e293d !important;
+  background-image: none !important;
+  color: #f2f6ff !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow: none !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-src-btn .v3-src-label,
+html body.tv-ui:not(.light):not(.tv-light) #page #src-chip span,
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-src-btn span:not([class*="dot"]):not([class*="Dot"]),
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar .pcu-src-btn span:not(.pcu-dot):not(.pcu-caret) {
+  color: #f2f6ff !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-src-btn svg,
+html body.tv-ui:not(.light):not(.tv-light) #page #src-chip svg {
+  color: #cbd5e1 !important;
+  stroke: #cbd5e1 !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-search-btn,
+html body.tv-ui:not(.light):not(.tv-light) #page #btn-search,
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar .pcu-search-btn {
+  background: #1e293d !important;
+  background-image: none !important;
+  color: #c6d0e2 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: none !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-search-btn .v3-s-text,
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-search-btn span,
+html body.tv-ui:not(.light):not(.tv-light) #page #btn-search span,
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar .pcu-search-btn span {
+  color: #c6d0e2 !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .v3-search-btn svg,
+html body.tv-ui:not(.light):not(.tv-light) #page #btn-search svg,
+html body.tv-ui:not(.light):not(.tv-light) .pcu-native-topbar .pcu-search-btn svg {
+  color: #9fb0cc !important;
+  stroke: #9fb0cc !important;
+}
+
+/* Category & filter tabs/chips on native pages: dark chips, solid blue active pill with pure white text */
+html body.tv-ui:not(.light):not(.tv-light) #page .tabs .tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) #page .catalog-nav .tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) #page .cat-tabs .tab:not(.active),
+html body.tv-ui:not(.light):not(.tv-light) #page .chip:not(.active) {
+  background: #1e293d !important;
+  background-image: none !important;
+  color: #e2e9f8 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .tabs .tab.active,
+html body.tv-ui:not(.light):not(.tv-light) #page .catalog-nav .tab.active,
+html body.tv-ui:not(.light):not(.tv-light) #page .cat-tabs .tab.active,
+html body.tv-ui:not(.light):not(.tv-light) #page .tab.active,
+html body.tv-ui:not(.light):not(.tv-light) #page .chip.active,
+html body.tv-ui:not(.light):not(.tv-light) #page .tab.tab.active {
+  background: linear-gradient(135deg, #3b76ff 0%, #5b93ff 100%) !important;
+  background-image: linear-gradient(135deg, #3b76ff 0%, #5b93ff 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .tab.active *,
+html body.tv-ui:not(.light):not(.tv-light) #page .chip.active * {
+  color: #ffffff !important;
+}
+
+/* Settings rows, general cards, menus on pages in dark mode */
+html body.tv-ui:not(.light):not(.tv-light) #page .set-item,
+html body.tv-ui:not(.light):not(.tv-light) #page .setting-item,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group,
+html body.tv-ui:not(.light):not(.tv-light) #page .setting-card {
+  background: #192132 !important;
+  color: #eef2fb !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-label,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-title,
+html body.tv-ui:not(.light):not(.tv-light) #page h2,
+html body.tv-ui:not(.light):not(.tv-light) #page h3,
+html body.tv-ui:not(.light):not(.tv-light) #page h4 {
+  color: #eef2fb !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) #page .set-sub,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-desc,
+html body.tv-ui:not(.light):not(.tv-light) #page .muted {
+  color: #a9b6cf !important;
+}
+html body.tv-ui:not(.light):not(.tv-light) .topbar-title,
+html body.tv-ui:not(.light):not(.tv-light) .v3-title {
+  color: #ffffff !important;
+}
+/* r53 set-value crisp polish */
+html body.tv-ui:not(.light):not(.tv-light) #page .set-group .set-item .set-value,
+html body.tv-ui:not(.light):not(.tv-light) #page .set-item .set-value,
+html body.tv-ui:not(.light):not(.tv-light) #overlay-root .set-item .set-value { color: #b9d5ff !important; background: rgba(59, 110, 246, 0.24) !important; border-color: rgba(110, 160, 255, 0.38) !important; text-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }

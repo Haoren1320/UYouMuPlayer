@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
+import okio.buffer
 
 /**
  * 蓝奏云（pc.woozooo.com）核心 API 的 Kotlin 版本，由用户提供的蓝奏云 API 移植而来。
@@ -76,10 +77,17 @@ class LanzouClient(private val sessionFile: File) {
         private fun sanitizeFolderName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|\\r\\n\\t]"), "").replace(Regex("\\s+"), "_").trim()
     }
 
+    // r50: 蓝奏云 Cookie 完全由本类 cookies map 自管，禁用 Http 全局 CookieJar，防止旧 acw_sc__v2 覆盖重算后的新 Cookie 导致 WAF 死循环
+    private val followClient: OkHttpClient = Http.client.newBuilder()
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
+        .followRedirects(true).followSslRedirects(true)
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).build()
     private val noRedirect: OkHttpClient = Http.client.newBuilder()
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .followRedirects(false).followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).writeTimeout(25, TimeUnit.SECONDS).build()
     private val slow: OkHttpClient = Http.client.newBuilder()
+        .cookieJar(okhttp3.CookieJar.NO_COOKIES)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(150, TimeUnit.SECONDS).writeTimeout(150, TimeUnit.SECONDS).build()
 
     val cookies: MutableMap<String, String> = LinkedHashMap()
@@ -152,7 +160,41 @@ class LanzouClient(private val sessionFile: File) {
             else -> null
         }
         if (requestBody != null) builder.method(method, requestBody) else builder.method(method, null)
-        val client = if (follow) (if (timeoutSlow) slow else Http.client) else noRedirect
+        // r47: 非文件上传请求优先走物理网络直连（绕过系统代理/VPN 机房出口被蓝奏云 WAF 拦截的问题）
+        val pd = Http.physicalDirectProvider
+        if (pd != null && bodyFactory == null) {
+            try {
+                val allH = LinkedHashMap<String, String>()
+                allH["User-Agent"] = UA
+                allH["Accept-Language"] = "zh-CN,zh;q=0.9,en;q=0.8"
+                allH["Accept"] = headers["Accept"] ?: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,*/*;q=0.8"
+                for ((k, v) in headers) if (v.isNotEmpty()) allH[k] = v
+                var bodyBytes: ByteArray? = null
+                if (form != null) {
+                    bodyBytes = form.entries.joinToString("&") { java.net.URLEncoder.encode(it.key, "UTF-8") + "=" + java.net.URLEncoder.encode(it.value, "UTF-8") }.toByteArray(Charsets.UTF_8)
+                    allH["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8"
+                } else if (method != "GET" && method != "HEAD") {
+                    bodyBytes = ByteArray(0)
+                }
+                val timeoutMs = if (timeoutSlow) 120000L else 25000L
+                val hr = pd.request(method, url, allH, bodyBytes, timeoutMs, follow, maxBytes)
+                for ((hk, vals) in hr.headers) {
+                    if (hk.equals("set-cookie", true)) vals.forEach { absorbOne(it) }
+                }
+                val hb = okhttp3.Headers.Builder()
+                for ((hk, vals) in hr.headers) for (v in vals) hb.add(hk, v)
+                val ct = hr.headers.entries.firstOrNull { it.key.equals("content-type", true) }?.value?.firstOrNull() ?: ""
+                val bin2 = maxBytes > 0 && (ct.contains("octet-stream", true) || ct.contains("zip", true) || ct.contains("download", true))
+                val bytes2: ByteArray? = if (bin2) hr.body else null
+                val text2 = bytes2?.let { "" } ?: String(hr.body, Charsets.UTF_8)
+                if (hr.status > 0 && (text2.length <= 16 * 1024 * 1024 || bytes2 != null)) {
+                    return RawResponse(hr.status, text2, bytes2, hb.build(), hr.finalUrl.ifBlank { url })
+                }
+            } catch (_: Throwable) {
+                // 物理直连异常时回退原 OkHttp 通道
+            }
+        }
+        val client = if (follow) (if (timeoutSlow) slow else followClient) else noRedirect
         val res = client.newCall(builder.build()).execute()
         res.use { r ->
             absorb(r)
@@ -173,7 +215,7 @@ class LanzouClient(private val sessionFile: File) {
     private fun requestText(url: String, method: String = "GET", headers: Map<String, String> = emptyMap(), form: Map<String, String>? = null,
                             bodyFactory: (() -> RequestBody)? = null, follow: Boolean = true, sendSession: Boolean = true,
                             cookieOverride: String? = null, persistSession: Boolean = true, maxRetries: Int = 4, timeoutSlow: Boolean = false, handleWaf: Boolean = true): RawResponse {
-        var lastMsg = "被蓝奏云人机校验拦截，请稍后重试"
+        var lastMsg = "蓝奏云安全网关繁忙，请稍后重试"
         for (attempt in 0 until maxRetries) {
             val h = HashMap(headers)
             if (!h.containsKey("Referer")) h["Referer"] = "$ORIGIN/mydisk.php"
@@ -203,23 +245,100 @@ class LanzouClient(private val sessionFile: File) {
         throw IllegalStateException("${label}返回了无法解析的内容：${text.take(120)}")
     }
 
-    fun login(user: String, pass: String): JSONObject {
+    fun loginByCookie(rawCookie: String): JSONObject {
+        require(rawCookie.isNotBlank()) { "未获取到网页登录 Cookie，请在验证窗口中登录后再点击确认" }
+        clearSession()
+        val skipKeys = setOf("path", "domain", "expires", "max-age", "samesite", "httponly", "secure")
+        val normalized = rawCookie.replace('\n', ';').replace('\r', ';')
+        for (part in normalized.split(';')) {
+            val seg = part.trim()
+            val eq = seg.indexOf('=')
+            if (eq <= 0) continue
+            val k = seg.substring(0, eq).trim()
+            val v = seg.substring(eq + 1).trim()
+            if (k.isEmpty() || k.lowercase() in skipKeys) continue
+            if (v.isNotEmpty() || k == "ylogin") cookies[k] = v
+        }
+        if (!isLoggedIn()) {
+            clearSession()
+            throw IllegalStateException("未检测到蓝奏云登录凭证，请在窗口中完成账号密码与滑块验证登录后再点击「我已完成登录」")
+        }
+        // 预访问网盘主页与 mydisk 获取 uid/vei，随后由 CloudBackup.ensureFolder 做硬校验
+        runCatching { requestText("https://up.woozooo.com/", follow = true, persistSession = false, maxRetries = 1) }
+        try { loadUidVei() } catch (_: Exception) {
+            try {
+                val r = requestText(MYDISK_URL, follow = true, persistSession = false, maxRetries = 1)
+                if (r.finalUrl.contains("action=login")) { clearSession(); throw IllegalStateException("登录 Cookie 已失效，请重新在验证窗口中登录") }
+            } catch (e: Exception) {
+                if (e is IllegalStateException && e.message!!.contains("重新")) throw e
+            }
+        }
+        if (uid.isBlank()) uid = cookies["ylogin"] ?: ""
+        if (username.isBlank()) username = "蓝奏云" + (if (uid.length >= 4) uid.takeLast(4) else "用户")
+        saveSession()
+        return JSONObject().put("loggedIn", true).put("username", username).put("uid", uid)
+    }
+
+    private fun absoluteAccountUrl(u: String): String {
+        val s = u.trim().replace("&amp;", "&")
+        if (s.startsWith("http://", true) || s.startsWith("https://", true)) return s
+        if (s.startsWith("/")) return "https://accounts.woozooo.com" + s
+        return "https://accounts.woozooo.com/" + s
+    }
+
+    fun login(user: String, pass: String, captchaCode: String = ""): JSONObject {
         val u = user.trim()
         require(u.isNotEmpty() && pass.isNotEmpty()) { "请输入蓝奏云账号和密码" }
         clearSession()
-        val form = linkedMapOf("task" to "3", "uid" to u, "pwd" to pass, "setSessionId" to "", "setSig" to "", "setScene" to "", "setTocen" to "", "formhash" to "")
-        val res = requestText(LOGIN_URL, "POST", mapOf("Origin" to ORIGIN, "Referer" to "$ORIGIN/"), form, follow = false, persistSession = false)
-        val data = try { JSONObject(res.text) } catch (e: Exception) { throw IllegalStateException("登录接口返回异常，请稍后重试") }
-        if (data.optInt("zt", -1) != 1) {
-            val msg = data.optString("info").ifBlank { "账号或密码错误" }
-            clearSession(); throw IllegalStateException(msg)
+
+        // 严格按参考蓝奏云 API 项目（lib/lanzou.js）：直接 POST up.woozooo.com/mlogin.php，task=3，
+        // Origin/Referer 指向 pc.woozooo.com，凭证为 phpdisk_info 或 ylogin，uid 取响应 data.id。
+        val form = linkedMapOf(
+            "task" to "3",
+            "uid" to u,
+            "pwd" to pass,
+            "setSessionId" to "",
+            "setSig" to "",
+            "setScene" to "",
+            "setTocen" to "",
+            "formhash" to ""
+        )
+        val vc = captchaCode.trim()
+        if (vc.isNotEmpty() && vc != "ok") form["verycode"] = vc
+        val res = requestText(
+            LOGIN_URL,
+            "POST",
+            mapOf(
+                "Origin" to ORIGIN,
+                "Referer" to "$ORIGIN/",
+                "Content-Type" to "application/x-www-form-urlencoded; charset=UTF-8"
+            ),
+            form,
+            follow = false,
+            persistSession = false,
+            maxRetries = 6
+        )
+        val data = try { JSONObject(res.text) } catch (e: Exception) {
+            throw IllegalStateException("登录接口返回异常，请稍后重试")
         }
-        if (!isLoggedIn()) { clearSession(); throw IllegalStateException("登录响应中缺少会话凭证，请稍后重试") }
-        uid = if (data.has("id") && !data.isNull("id")) data.optString("id") else ""
+        if (data.optInt("zt", -1) != 1) {
+            val msg = data.optString("info").ifBlank { data.optString("msgs").ifBlank { "账号或密码错误" } }
+            clearSession()
+            if (Regex("验证码|安全验证|滑块验证|图形验证").containsMatchIn(msg)) {
+                throw IllegalStateException("蓝奏云安全验证：$msg（请在下方完成验证后重试）")
+            }
+            throw IllegalStateException(msg)
+        }
+        if (!isLoggedIn()) {
+            clearSession()
+            throw IllegalStateException("登录响应中缺少会话凭证（phpdisk_info / ylogin）")
+        }
+        uid = if (data.has("id") && !data.isNull("id")) data.opt("id").toString() else ""
         username = data.optString("username").ifBlank { u }
-        try { loadUidVei() } catch (e: Exception) {
+        try { loadUidVei() } catch (_: Exception) {
             if (uid.isBlank()) uid = cookies["ylogin"] ?: ""
         }
+        if (uid.isBlank() && !cookies["ylogin"].isNullOrEmpty()) uid = cookies["ylogin"]!!
         if (username.isBlank()) username = u
         saveSession()
         return JSONObject().put("loggedIn", true).put("username", username).put("uid", uid)
@@ -320,7 +439,31 @@ class LanzouClient(private val sessionFile: File) {
     }
     fun listFolder(folderId: String): JSONObject = JSONObject().put("id", folderId).put("files", JSONArray(fileList(folderId)))
 
-    private fun uploadFile(folderId: String, fileName: String, bytes: ByteArray): JSONObject {
+    private class ProgressBody(private val delegate: RequestBody, private val cb: (Long, Long) -> Unit) : RequestBody() {
+        private class PS(val sink: okio.Sink, val cb: (Long) -> Unit) : okio.Sink {
+            override fun write(source: okio.Buffer, byteCount: Long) { sink.write(source, byteCount); cb(byteCount) }
+            override fun flush() { sink.flush() }
+            override fun timeout(): okio.Timeout = sink.timeout()
+            override fun close() { sink.close() }
+        }
+        override fun contentType() = delegate.contentType()
+        override fun contentLength() = try { delegate.contentLength() } catch (_: Throwable) { -1L }
+        override fun writeTo(sink: okio.BufferedSink) {
+            val total = contentLength()
+            var sent = 0L
+            var lastMs = 0L
+            val tracked = PS(sink, { n ->
+                sent += n
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastMs >= 150L) { lastMs = nowMs; cb(sent, total) }
+            }).buffer()
+            delegate.writeTo(tracked)
+            tracked.flush()
+            cb(total.coerceAtLeast(sent), total.coerceAtLeast(sent))
+        }
+    }
+
+    private fun uploadFile(folderId: String, fileName: String, bytes: ByteArray, onProgress: ((Long, Long) -> Unit)? = null): JSONObject {
         ensureLogin()
         require(bytes.isNotEmpty()) { "文件内容为空" }
         val name = fileName.replace(Regex("[\\\\/:*?\"<>|\\r\\n]"), "_")
@@ -333,7 +476,7 @@ class LanzouClient(private val sessionFile: File) {
                 .addFormDataPart("task", "1").addFormDataPart("vie", "2").addFormDataPart("ve", "2")
                 .addFormDataPart("id", "WU_FILE_0").addFormDataPart("name", name)
                 .addFormDataPart("folder_id_bb_n", folderId)
-                .addFormDataPart("upload_file", name, bytes.toRequestBody("application/octet-stream".toMediaType()))
+                .addFormDataPart("upload_file", name, run { val b = bytes.toRequestBody("application/octet-stream".toMediaType()); if (onProgress != null) ProgressBody(b) { s, t -> onProgress.invoke(s, t) } else b })
                 .build()
         }
         val res = requestText(url, "POST", mapOf("Origin" to ORIGIN, "X-Requested-With" to "XMLHttpRequest", "Referer" to "$ORIGIN/mydisk.php?item=files&action=index"), bodyFactory = factory, persistSession = false, maxRetries = 3, timeoutSlow = true)
@@ -465,11 +608,11 @@ class LanzouClient(private val sessionFile: File) {
             val direct = vjson.optString("url"); if (direct.isBlank()) throw IllegalStateException("下载验证未通过：${vjson.optString("inf").ifBlank { vjson.optString("msg") }.ifBlank { "未知原因" }}")
             return direct to fakeUrl
         }
-        throw IllegalStateException("下载直链解析被人机校验拦截，请稍后重试")
+        throw IllegalStateException("下载直链解析繁忙，请稍后重试")
     }
 
     /** 下载文件内容（自动解析直链并跟随重定向）。 */
-    fun downloadBytes(fileId: String): ByteArray {
+    fun downloadBytes(fileId: String, onProgress: ((Long, Long) -> Unit)? = null): ByteArray {
         val resolved = resolveDownload(fileId)
         val direct = resolved.getString("url"); val fakeUrl = resolved.optString("fakeUrl")
         val req = Request.Builder().url(direct).header("User-Agent", UA).header("Accept-Language", "zh-CN,zh;q=0.9").header("Referer", fakeUrl.ifBlank { "$ORIGIN/" }).build()
@@ -478,12 +621,27 @@ class LanzouClient(private val sessionFile: File) {
                 if (!res.isSuccessful) throw IllegalStateException("下载云端备份失败（HTTP ${res.code}）")
                 val body = res.body ?: throw IllegalStateException("下载云端备份失败：响应为空")
                 val len = body.contentLength()
-                if (len > 64L * 1024 * 1024) throw IllegalStateException("云端备份文件超过 64MB")
-                val bytes = body.bytes()
-                if (bytes.size > 64 * 1024 * 1024) throw IllegalStateException("云端备份文件超过 64MB")
-                return bytes
+                if (len > 256L * 1024 * 1024) throw IllegalStateException("云端备份文件超过 256MB")
+                val maxBytes = 256L * 1024 * 1024
+                val out = java.io.ByteArrayOutputStream(if (len > 0 && len < maxBytes) len.toInt() else 65536)
+                val buf = ByteArray(32768)
+                var totalRead = 0L
+                var lastCb = 0L
+                body.byteStream().use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        totalRead += n
+                        if (totalRead > maxBytes) throw IllegalStateException("云端备份文件超过 256MB")
+                        val nowMs = System.currentTimeMillis()
+                        if (nowMs - lastCb >= 150L) { lastCb = nowMs; onProgress?.invoke(totalRead, len) }
+                    }
+                }
+                onProgress?.invoke(totalRead, if (len > 0) len else totalRead)
+                return out.toByteArray()
             }
         } catch (e: IllegalStateException) { throw e } catch (e: Exception) { throw IllegalStateException("下载云端备份失败：${e.message ?: "网络错误"}") }
     }
-    fun upload(folderId: String, fileName: String, bytes: ByteArray): JSONObject = uploadFile(folderId, fileName, bytes)
+    fun upload(folderId: String, fileName: String, bytes: ByteArray, onProgress: ((Long, Long) -> Unit)? = null): JSONObject = uploadFile(folderId, fileName, bytes, onProgress)
 }

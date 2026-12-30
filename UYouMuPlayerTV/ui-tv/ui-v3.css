@@ -3513,7 +3513,7 @@ body .player-stage .p-top #p-back svg {
 #ph-grid .ph-tag { font-size: 10px !important; padding: 1px 6px !important; border-radius: 6px !important; }
 #ph-grid .ph-title-row { gap: 5px !important; flex-wrap: nowrap !important; overflow: hidden; }
 #ph-grid .ph-title-row .ph-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
-#ph-grid .ph-desc {
+#ph-grid .ph-desc:not(.ph-card-desc) {
   font-size: 11.5px !important; line-height: 1.4 !important; margin-top: 3px !important;
   display: -webkit-box !important; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
 }

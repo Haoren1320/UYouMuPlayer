@@ -462,10 +462,23 @@ class MainActivity : ComponentActivity() {
             core = AppCore.get(applicationContext)
             core.eventSink = { e, j -> emit(e, j) }
             core.webSniffer = { url, headers, timeoutMs -> sniffForMedia(url, headers, timeoutMs) }
-            TvboxRuntimeInit.setup(applicationContext, core)
+            try { TvboxRuntimeInit.setup(applicationContext, core) } catch (te: Throwable) { startupLog("TvboxRuntimeInit extra setup skipped: $te") }
         } catch (t: Throwable) {
-            startupLog("Core init failed: ${t.javaClass.simpleName}: ${t.message}")
-            setContentView(buildFallbackPanel("核心服务初始化失败", (t.message ?: t.javaClass.simpleName).take(160), false, null))
+            val chain = StringBuilder()
+            var cur: Throwable? = t
+            var depth = 0
+            while (cur != null && depth < 6) {
+                val item = cur!!
+                chain.append(if (depth == 0) "" else "\n<- caused by: ").append(item.javaClass.simpleName).append(": ").append(item.message ?: "(no message)")
+                val frame = item.stackTrace?.firstOrNull { st -> st.className.startsWith("com.umovie") || st.className.startsWith("com.github") }
+                if (frame != null) chain.append("\n    at ").append(frame.toString())
+                cur = item.cause
+                depth++
+            }
+            val detailMsg = chain.toString()
+            startupLog("Core init failed full chain:\n" + android.util.Log.getStackTraceString(t))
+            Log.e("MainActivity", "Core init failed", t)
+            setContentView(buildFallbackPanel("核心服务初始化失败", detailMsg.take(700), false, null))
             return
         }
         com.github.avbox.osc.util.ActivityStack.getInstance().current = this

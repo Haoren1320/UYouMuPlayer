@@ -23,7 +23,7 @@ var Bridge = {
   call: function (method, params) {
     return new Promise(function (resolve, reject) {
       var id = ++Bridge.seq;
-      var timer = setTimeout(function () { delete Bridge.cbs[id]; reject(new Error("请求超时，请重试")); }, /^(app\.info|settings\.all)$/.test(method) ? 12000 : /^(device\.chooseDownloadFolder|kernels\.install)$/.test(method) ? 600000 : /^logvar\./.test(method) ? 150000 : 90000);
+      var timer = setTimeout(function () { delete Bridge.cbs[id]; reject(new Error("请求超时，请重试")); }, /^(app\.info|settings\.all)$/.test(method) ? 12000 : /^(device\.chooseDownloadFolder|kernels\.install)$/.test(method) ? 600000 : /^yg\.http$/.test(method) ? 900000 : /^yg\.testModule$/.test(method) ? 600000 : /^yg\./.test(method) ? 240000 : /^logvar\./.test(method) ? 150000 : 90000);
       Bridge.cbs[id] = function (res) {
         clearTimeout(timer);
         if (res && res.ok) {
@@ -69,17 +69,78 @@ window.__emit = function (event, json) {
 };
 function call(method, params) { return Bridge.call(method, params); }
 
+/* Unified clean source switch: atomic backend state + clear stale caches + clear activePluginId for normal sources */
+window.switchSourceClean = function (targetId, opts) {
+  opts = opts || {};
+  var id = String(targetId || "");
+  if (!id) return Promise.resolve(null);
+  var isPlg = !!opts.isPlugin;
+  try {
+    Settings.data.currentSource = id;
+    if (!isPlg) Settings.data.activePluginId = "";
+    else Settings.data.activePluginId = id;
+  } catch (_) {}
+  try { if (typeof HomeCache !== "undefined") { HomeCache.source = null; HomeCache.cats = null; HomeCache.data = {}; } } catch (_) {}
+  try { window.HomeStartupSnapshot = null; window.HomeNeedsRefresh = false; } catch (_) {}
+  try { if (typeof invalidateSourceHome === "function") invalidateSourceHome(); } catch (_) {}
+  var p = (typeof call === "function") ? call("source.switch", { id: id, isPlugin: isPlg }).catch(function () {
+    return Settings.set("currentSource", id).then(function () {
+      if (!isPlg) return Settings.set("activePluginId", "");
+    });
+  }) : Promise.resolve(null);
+  return p.then(function (r) {
+    try {
+      if (r && typeof r.currentSource === "string" && r.currentSource) {
+        Settings.data.currentSource = r.currentSource;
+        Settings.data.activePluginId = r.activePluginId || "";
+      }
+    } catch (_) {}
+    try { if (window.PluginCustomUI && typeof window.PluginCustomUI.refresh === "function") window.PluginCustomUI.refresh(true); } catch (_) {}
+    return r;
+  });
+};
+
+
 /* ---------- settings ---------- */
+var _settingsWriteChain = Promise.resolve();
+var _settingsWriteSeq = {};
+var _settingsWriteGlobalSeq = 0;
 var Settings = {
   data: {},
+  _pendingLocalWrites: {},
+  _mergeDiskData: function (diskObj) {
+    var out = {};
+    var local = this.data || {};
+    if (diskObj && typeof diskObj === "object") { for (var dk in diskObj) out[dk] = diskObj[dk]; }
+    for (var lk in local) if (out[lk] === undefined) out[lk] = local[lk];
+    var pend = this._pendingLocalWrites || {};
+    for (var pk in pend) if (pend.hasOwnProperty(pk)) out[pk] = pend[pk];
+    this.data = out;
+    return out;
+  },
   get: function (key, def) {
     var v = this.data[key];
     return v === undefined || v === null ? def : v;
   },
   set: function (key, value) {
     this.data[key] = value;
+    var snapshot = value;
+    try { snapshot = JSON.parse(JSON.stringify(value)); } catch (_) {}
+    this._pendingLocalWrites[key] = snapshot;
+    var mySeq = (_settingsWriteGlobalSeq += 1);
+    _settingsWriteSeq[key] = mySeq;
     if(key==="gestureHudOpacity")applyGestureOpacity();
-    call("settings.set", { key: key, value: value }).catch(function () {});
+    // 严格按调用先后顺序串行写盘，杜绝多线程桥请求乱序导致旧值覆盖新值（如 AI 配置/任务列表）
+    var self = this;
+    _settingsWriteChain = _settingsWriteChain.then(function () {
+      return call("settings.set", { key: key, value: snapshot }).then(function (r) {
+        if (_settingsWriteSeq[key] === mySeq) delete self._pendingLocalWrites[key];
+        return r;
+      }, function (err) {
+        if (_settingsWriteSeq[key] === mySeq) delete self._pendingLocalWrites[key];
+        throw err;
+      });
+    }).catch(function () {});
     if(window.WatchTogether)WatchTogether.setting(key,value);
   }
 };
@@ -113,10 +174,9 @@ var InstalledThemes={
   }
 };
 function applyThemeCss(id,css){
-  if(!/^[A-Za-z0-9_-]{1,48}$/.test(String(id)))return;
-  var el=document.getElementById("theme-css-"+id);
-  if(!el){el=document.createElement("style");el.id="theme-css-"+id;el.setAttribute("data-theme",id);document.head.appendChild(el);}
-  el.textContent=String(css||"");
+  // r52 TV: 外部导入/远程主题样式不注入到 TV 原生界面，避免破坏深色/浅色模式一致性
+  try { var old = document.querySelectorAll('style[data-theme]'); for (var i=0;i<old.length;i++) old[i].remove(); } catch (_) {}
+  return;
   try { if (window.ensurePlayerBgShield) window.ensurePlayerBgShield(); } catch (_) {}
 }
 function allAppearances(){
@@ -251,6 +311,100 @@ function el(html) {
   return d.firstChild;
 }
 function isDesktop() { return /^(windows|linux|desktop|macos)$/i.test(App.platform); }
+function isTabletDevice() {
+  if (document.body && document.body.classList.contains("tv-ui")) return false;
+  if (isDesktop()) return false;
+  try {
+    var sw = Number(screen.width) || 0, sh = Number(screen.height) || 0;
+    var mn = Math.min(sw, sh), mx = Math.max(sw, sh);
+    var u = navigator.userAgent || "";
+    if (/iPad|Tablet|PlayBook|SM-T\d|SM-X\d|Tab (S|A|E)|MATEPAD|HonorPad|Xiaomi Pad|Lenovo TB/i.test(u)) return true;
+    if (/Android/i.test(u) && !/Mobile/i.test(u)) return true;
+    if (mn >= 600) return true;
+    return false;
+  } catch (_) { return false; }
+}
+function ensureTabletNavStyle() {
+  if (document.getElementById("ym-tablet-nav-style")) return;
+  var st = document.createElement("style");
+  st.id = "ym-tablet-nav-style";
+  var P = "html body.tablet-left-nav.tablet-left-nav";
+  st.textContent = [
+    P + " #main{bottom:0!important;padding-bottom:0!important}",
+    P + " #main > .page{padding-bottom:24px!important;scroll-padding-bottom:24px!important}",
+    P + " .back-to-top{bottom:24px!important}",
+    P + " #tabbar.tabbar{box-sizing:border-box!important;background-color:var(--surface)!important;border-top:0!important;border-left:0!important;border-bottom:0!important;border-right:1px solid var(--line,rgba(128,128,128,.16))!important;border-radius:0!important;box-shadow:none!important;scrollbar-width:none!important;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);pointer-events:auto!important}",
+    P + " #tabbar.tabbar::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}",
+    P + " #tabbar.tabbar::before," + P + " #tabbar.tabbar::after{display:none!important;content:none!important;animation:none!important}",
+    P + " #tabbar.tabbar .nav-item{flex:0 0 auto!important;flex-grow:0!important;width:100%!important;max-width:100%!important;min-width:0!important;min-height:0!important;height:60px!important;max-height:60px!important;padding:8px 4px!important;margin:0!important;box-sizing:border-box!important;display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;gap:4px!important;transform:none!important;border:0!important;outline:none!important;border-radius:14px!important;font-size:11.5px!important;line-height:1.2!important;box-shadow:none!important;position:relative!important;overflow:hidden!important;animation:none!important;color:inherit}",
+    P + " #tabbar.tabbar .nav-item:hover{background-color:var(--primary-dim,rgba(128,128,128,.1))!important}",
+    P + " #tabbar.tabbar .nav-item::before{content:''!important;position:absolute!important;left:0!important;right:auto!important;top:50%!important;bottom:auto!important;width:3px!important;height:22px!important;border-radius:0 3px 3px 0!important;background:currentColor!important;opacity:0!important;transform:translateY(-50%)!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;animation:none!important;display:block!important;z-index:0!important}",
+    P + " #tabbar.tabbar .nav-item::after{content:none!important;display:none!important}",
+    P + " #tabbar.tabbar .nav-item.active::before{opacity:1!important;display:block!important}",
+    P + " #tabbar.tabbar .nav-item > span," + P + " #tabbar.tabbar .nav-item > span:not([class]){display:block!important;visibility:visible!important;opacity:1!important;font-size:11.5px!important;color:inherit!important;line-height:1.2!important;max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;transform:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;position:relative!important;z-index:1!important}",
+    P + " #tabbar.tabbar .nav-item svg," + P + " #tabbar.tabbar .nav-item > svg{width:23px!important;height:23px!important;min-width:23px!important;max-width:23px!important;min-height:23px!important;max-height:23px!important;transform:none!important;margin:0!important;padding:0!important;border-radius:0!important;background:none!important;border:0!important;box-shadow:none!important;position:relative!important;z-index:1!important;animation:none!important;filter:none!important;display:block!important;flex:0 0 23px!important;overflow:visible!important}",
+    P + " #tabbar.tabbar .nav-item .nav-ym-dot{position:absolute!important;top:8px!important;right:14px!important;width:8px!important;height:8px!important;margin:0!important;padding:0!important;transform:none!important;z-index:2!important}"
+  ].join("\n");
+  document.head.appendChild(st);
+}
+function applyTabletShell() {
+  try {
+    if (!document.body) return;
+    var on = isTabletDevice();
+    document.body.classList.toggle("tablet-left-nav", on);
+    var tb = document.getElementById("tabbar");
+    var main = document.getElementById("main");
+    var side = document.getElementById("sidebar");
+    ensureTabletNavStyle();
+    var tbProps = ["position","left","right","top","bottom","width","height","min-height","padding","flex-direction","align-items","gap","background","border-top","border-right","border-left","border-bottom","border-radius","box-shadow","overflow-y","transform","z-index"];
+    if (!on) {
+      if (window.__ymTabletInlineApplied) {
+        if (tb) tbProps.forEach(function (k) { tb.style.removeProperty(k); });
+        if (main) { main.style.removeProperty("left"); main.style.removeProperty("width"); main.style.removeProperty("right"); main.style.removeProperty("bottom"); }
+        if (side) side.style.removeProperty("display");
+        window.__ymTabletInlineApplied = false;
+      }
+      document.body.classList.remove("nav-left-visible");
+      return;
+    }
+    if (!tb || !main) return;
+    window.__ymTabletInlineApplied = true;
+    var vals = {
+      position: "fixed", left: "0px", right: "auto", top: "0px", bottom: "0px", width: "92px", height: "auto",
+      "min-height": "0px", padding: "18px 6px 14px 6px", "flex-direction": "column", "align-items": "stretch", gap: "6px",
+      "border-top": "0px", "border-left": "0px", "border-bottom": "0px", "border-radius": "0px",
+      "overflow-y": "auto", "overflow-x": "hidden", transform: "none", "z-index": "95"
+    };
+    for (var k in vals) { if (tb.style.getPropertyValue(k) !== vals[k]) tb.style.setProperty(k, vals[k], "important"); }
+    var playerOpen = document.body.classList.contains("player-open");
+    var rawDisp = tb.style.getPropertyValue("display");
+    // Determine whether router wants the nav shown (router sets inline display flex/none)
+    if (window.__ymLastTabInlineDisp !== rawDisp) {
+      window.__ymLastTabInlineDisp = rawDisp;
+    }
+    var routerShows = rawDisp === "flex" || (rawDisp === "" && getComputedStyle(tb).display !== "none");
+    var visible = !playerOpen && routerShows;
+    document.body.classList.toggle("nav-left-visible", !!visible);
+    if (side) side.style.setProperty("display", "none", "important");
+    var ml = (!playerOpen && visible) ? "92px" : "0px";
+    if (main.style.getPropertyValue("left") !== ml) main.style.setProperty("left", ml, "important");
+    if (main.style.getPropertyValue("right") !== "0px") main.style.setProperty("right", "0px", "important");
+    if (main.style.getPropertyValue("width") !== "auto") main.style.setProperty("width", "auto", "important");
+    if (main.style.getPropertyValue("bottom") !== "0px") main.style.setProperty("bottom", "0px", "important");
+    if (playerOpen) { if (rawDisp !== "none") tb.style.setProperty("display", "none", "important"); }
+    else if (tb.style.getPropertyPriority("display") === "important") { tb.style.removeProperty("display"); }
+  } catch (_) {}
+}
+setInterval(function () {
+  try {
+    if (!document.body || !isTabletDevice()) { if (document.body && document.body.classList.contains("tablet-left-nav")) applyTabletShell(); return; }
+    var tb = document.getElementById("tabbar");
+    var cur = tb ? (tb.style.getPropertyValue("display") + "|" + tb.style.getPropertyPriority("display") + "|" + document.body.classList.contains("player-open")) : "";
+    if (window.__ymTabletGuardKey !== cur) { window.__ymTabletGuardKey = cur; applyTabletShell(); }
+  } catch (_) {}
+}, 800);
+window.addEventListener("resize", function () { applyTabletShell(); });
+window.addEventListener("orientationchange", function () { setTimeout(applyTabletShell, 120); });
 function wideScreen() { return window.innerWidth >= 860; }
 
 /* ---------- icons ---------- */
@@ -549,12 +703,13 @@ var Router = {
       console.error(e);
     }
     root.style.width = ""; root.style.height = "";
-    if (cached && entry.page!=="downloads") { root.scrollTop = entry.scroll || 0; requestAnimationFrame(function () { if (Router.current===entry) { root.scrollTop = entry.scroll || 0; if(root.__syncTop)root.__syncTop(); } }); }
+    if (cached && entry.page!=="downloads") { var __keepY = (entry.page==="pluginCenter" && typeof window.__phSavedScrollY==="number" && window.__phSavedScrollY>0) ? window.__phSavedScrollY : (entry.scroll || 0); root.scrollTop = __keepY; requestAnimationFrame(function () { if (Router.current===entry) { root.scrollTop = __keepY; if(root.__syncTop)root.__syncTop(); } }); }
     document.body.classList.toggle("player-open", entry.page === "player"); document.getElementById("tabbar").style.display = (!isDesktop() && entry.page !== "player" && {home:1,category:1,library:1,settings:1,pluginCenter:1}[entry.page]) ? "flex" : "none";
     if(!isDesktop() && App.ready && (entry.page==="player"||(previous&&previous.page==="player")))call("device.playerInsets",{on:entry.page==="player"}).then(function(v){if(Router.current===entry)document.documentElement.style.setProperty("--player-status",(Number(v&&v.top)||0)+"px");}).catch(function(){});
     var _tabRoot = { home:1, category:1, library:1, settings:1, pluginCenter:1 }; document.body.classList.toggle("android-subpage", !_tabRoot[entry.page]); if (_tabRoot[entry.page] && !document.body.classList.contains("player-open")) { var _tb = document.getElementById("tabbar"); if (_tb) _tb.style.display = isDesktop() ? "" : "flex"; } else { var _tb2 = document.getElementById("tabbar"); if (_tb2) _tb2.style.display = "none"; }
     if (navPages[entry.page]) renderNav(entry.page);
-    if(!isDesktop() && navPages[entry.page]) bindMainPager(root);
+    if (typeof applyTabletShell === "function") applyTabletShell();
+    if(!isDesktop() && navPages[entry.page] && !(typeof isTabletDevice === "function" && isTabletDevice())) bindMainPager(root);
     var oldTop=document.getElementById("back-to-top");if(oldTop)oldTop.hidden=true;
     installScrollTop(root,entry.page);
     if(!exit && !tabSwitch && !isDesktop() && previous && previous!==entry && !matchMedia("(prefers-reduced-motion: reduce)").matches && root.animate){
@@ -573,6 +728,9 @@ var Router = {
   }
 };
 function handleBack() {
+  if (typeof window.__ymCloseMusicSettingsModal === "function" && document.getElementById("ymMusicSettingsModal")) { window.__ymCloseMusicSettingsModal(); return; }
+  if (!handleBack._skipPcu && window.PluginCustomUI && typeof window.PluginCustomUI.interceptBack === 'function' && window.PluginCustomUI.interceptBack(function(){ handleBack._skipPcu = true; try { handleBack(); } finally { handleBack._skipPcu = false; } })) { handleBack._last = 0; return; }
+  if (window.YuanGouCloseTopPopup && window.YuanGouCloseTopPopup()) { handleBack._last = 0; return; }
   if (closeTopOverlay(true)) {handleBack._last=0;return;}
   if (Player.active && Player.handleBack()) {handleBack._last=0;return;}
   if (Router.back()) {handleBack._last=0;return;}
@@ -765,12 +923,13 @@ function renderNav(active) {
       icon(n.icon) + "<span>" + n.label + "</span></button>";
   }
   tabbar.innerHTML = html;
-  if(!isDesktop())bindNavSwipe(tabbar);
+  if(!isDesktop() && !(typeof isTabletDevice === "function" && isTabletDevice()))bindNavSwipe(tabbar);
   sidebar.innerHTML = '<div class="logo"><img src="youmu.svg" width="26" height="26" alt="">优幕</div>' + html;
   var btns = document.querySelectorAll("[data-nav]");
   for (var j = 0; j < btns.length; j++) {
     btns[j].onclick = function () { var dest=this.getAttribute("data-nav");if(Router.current.page!==dest){switchMainTab(dest);} };
   }
+  if (typeof applyTabletShell === "function") applyTabletShell();
   if (window.YMUpdateDots) window.YMUpdateDots.syncNav();
 }
 
@@ -911,7 +1070,7 @@ function reportLayout(root, pageName) {
       r = root.getBoundingClientRect();
     }
     if (r.width > 1 && r.height > 1 && root.firstChild && nativeBridge()) {
-      call("device.uiReady", {page:pageName, width:Math.round(r.width),height:Math.round(r.height),version:(App.info&&App.info.version)||"1.1.0",ready:App.ready}).catch(function(){});
+      call("device.uiReady", {page:pageName, width:Math.round(r.width),height:Math.round(r.height),version:(App.info&&App.info.version)||"1.1.2",ready:App.ready}).catch(function(){});
     }
   }); });
 }
@@ -951,11 +1110,12 @@ function boot() {
       return Promise.all([call("settings.all"),call("home.snapshot.get").catch(function(){return {}; }),isDesktop()?Promise.resolve(0):call("device.statusInset").catch(function(){return {top:0};})]);
     }).then(function (s) {
       if(!isDesktop())applyStatusInset(s[3]&&s[3].top);
-      var _sdisk = s[0] || {}; Object.keys(Settings.data || {}).forEach(function(k){ if (_sdisk[k] === undefined) _sdisk[k] = Settings.data[k]; }); if (Settings.data && Settings.data.tvboxV1 && window.TvBoxStore && TvBoxStore.data && _sdisk.tvboxV1 && _sdisk.tvboxV1 !== TvBoxStore.data) { try { TvBoxStore.data = null; } catch(_) {} } Settings.data = _sdisk; if (window.TvBoxStore) TvBoxStore.load();if(window.restoreHomeSnapshot)restoreHomeSnapshot(s[2]); if(Settings.get("aspect","contain")==="safeFit")Settings.set("aspect","contain"); if(isDesktop()){
+      var _sdisk = s[0] || {}; if (typeof Settings._mergeDiskData === "function") { Settings._mergeDiskData(_sdisk); _sdisk = Settings.data; } else { Object.keys(Settings.data || {}).forEach(function(k){ if (_sdisk[k] === undefined) _sdisk[k] = Settings.data[k]; }); } if (Settings.data && Settings.data.tvboxV1 && window.TvBoxStore && TvBoxStore.data && _sdisk.tvboxV1 && _sdisk.tvboxV1 !== TvBoxStore.data) { try { TvBoxStore.data = null; } catch(_) {} } Settings.data = _sdisk; if (window.TvBoxStore) TvBoxStore.load();if(window.restoreHomeSnapshot)restoreHomeSnapshot(s[2]); if(Settings.get("aspect","contain")==="safeFit")Settings.set("aspect","contain"); if(isDesktop()){
         if(Settings.get("playerEngine","web")!=="web")Settings.set("playerEngine","web");
         if(!Settings.get("shortcutV109",false)){var old={back:"Numpad4",forward:"Numpad6",volumeUp:"Numpad8",volumeDown:"Numpad2",boost:"Numpad6"};Object.keys(old).forEach(function(k){if(Settings.get("shortcut:"+k,old[k])===old[k])Settings.set("shortcut:"+k,Shortcut.defaults[k]);});Settings.set("shortcutV109",true);}
       } App.ready = true; boot.running = false; applyTheme(); applyLayoutWidth();
       document.body.classList.remove("boot-pending");
+      if (typeof applyTabletShell === "function") applyTabletShell();
       var restoredCk = false; try { restoredCk = UiCheckpoint.restore(); } catch (_) {}
       if (!restoredCk) { if (!Router.current) { renderNav("home"); Router.reset("home"); } else { renderNav(Router.current.page || "home"); Router.render(Router.current, false); } }
       if(!isDesktop()&&window.prewarmDiscover)setTimeout(function(){var kick=function(){if(window.prewarmDiscover)window.prewarmDiscover();};if(window.requestIdleCallback)requestIdleCallback(kick,{timeout:900});else kick();},350);

@@ -11,17 +11,17 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.umovie.tv"
+    namespace = "tv.uaoan.umovie"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.umovie.tv"
+        applicationId = "tv.uaoan.umovie"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
+        versionCode = 43
         // Single universal TV package: 32-bit & 64-bit ARM and x86 all in one APK (no high/low version split).
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
-        versionName = "1.1.1"
+        versionName = "1.1.2"
     }
 
     compileOptions {
@@ -52,22 +52,23 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-            }
+        create("uaoanJks") {
+            storeFile = rootProject.file("../app.jks")
+            storePassword = "123456"
+            keyAlias = "app"
+            keyPassword = "123456"
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (keystorePropsFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("uaoanJks")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("uaoanJks")
         }
     }
 }

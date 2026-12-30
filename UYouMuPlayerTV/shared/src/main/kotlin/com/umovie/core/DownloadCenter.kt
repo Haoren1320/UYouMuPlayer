@@ -100,7 +100,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
             job.phase="copying"
             for((entry,files) in plans){
                 job.control.checkpoint();job.current=entry.title
-                val stage=java.nio.file.Files.createTempDirectory(job.target.toPath(),".youmu-migrate-").toFile()
+                val stage=Compat.createTempDir(job.target, ".youmu-migrate-")
                 val target=File(job.target,entry.id)
                 try {
                     DownloadMigration.copy(files,stage,job.control){n->job.copied+=n}
@@ -114,7 +114,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
                                 val t=tasks[entry.id]?:error("缓存任务不存在")
                                 require(t.optString("status")=="completed"&&taskFolder(entry.id)==entry.source){"缓存任务已经变化"}
                                 // Never replace an existing directory, even on the same disk.
-                                java.nio.file.Files.move(stage.toPath(),target.toPath())
+                                Compat.moveFile(stage,target)
                                 val old=t.opt("storageRoot")
                                 t.put("storageRoot",job.target.absolutePath)
                                 try{persist()}catch(e:Throwable){if(old==null)t.remove("storageRoot")else t.put("storageRoot",old);target.deleteRecursively();throw e}
@@ -129,8 +129,8 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
                     // keep any undeletable original and report it, rather than risk data loss.
                     // Delete only the exact validated files, not unrelated content which
                     // might have been added to the directory by another application.
-                    val removed=files.map{f->runCatching{java.nio.file.Files.deleteIfExists(f.toPath());true}.getOrDefault(false)}.all{it}
-                    val emptyRemoved=runCatching{java.nio.file.Files.deleteIfExists(entry.source.toPath());true}.getOrDefault(false)
+                    val removed=files.map{f->runCatching{if(f.exists())f.delete()else true}.getOrDefault(false)}.all{it}
+                    val emptyRemoved=runCatching{if(entry.source.exists())entry.source.delete()else true}.getOrDefault(false)
                     if(!removed||!emptyRemoved){
                         job.warnings++;job.warning="部分旧文件未能删除，请关闭占用文件的程序后检查：${entry.source.absolutePath}"
                     }
@@ -204,7 +204,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
                     val ref=(v as? JSONObject)?.optString("referer")?.ifBlank{fallback}?:fallback
                     val max=8L*1024*1024
                     val bytes=if(raw.startsWith("data:image/",true)&&raw.substringBefore(',').endsWith(";base64",true)){
-                        val payload=raw.substringAfter(',');require(payload.length<=max*2);java.util.Base64.getDecoder().decode(payload)
+                        val payload=raw.substringAfter(',');require(payload.length<=max*2);Compat.b64Decode(payload)
                     }else{
                         val url=if(raw.startsWith("//"))"https:$raw" else if(raw.startsWith("https://")||raw.startsWith("http://"))raw else URI(ref).resolve(raw).toString()
                         val uri=URI(url);require(uri.scheme in listOf("http","https")&&uri.host!=null&&uri.userInfo==null)
@@ -534,7 +534,7 @@ class DownloadCenter(private val store: Store, private val runtime: ModuleRuntim
         writeAtomicText(File(dir,"index.m3u8"),plan.lines.joinToString("\n"))
         update(id,stats(pg.bytes,pg.bytes,0).put("totalEstimated",false).put("progress",100.0))
     }
-    private fun upstreamUrl(u:String):String {val q=URI(u).rawQuery.orEmpty();val e=q.split('&').firstOrNull{it.startsWith("u=")}?.substringAfter('=');return e?.let{runCatching{String(java.util.Base64.getUrlDecoder().decode(it),Charsets.UTF_8)}.getOrNull()}?:u}
+    private fun upstreamUrl(u:String):String {val q=URI(u).rawQuery.orEmpty();val e=q.split('&').firstOrNull{it.startsWith("u=")}?.substringAfter('=');return e?.let{runCatching{String(Compat.b64UrlDecode(it),Charsets.UTF_8)}.getOrNull()}?:u}
 
     private fun downloadSeparatedTracks(id:String,dir:File,vUrl:String,vList:String,vBw:Long,aUrl:String,aList:String){
         val vPlan=HlsCachePlan.parse(vUrl,vList,0)

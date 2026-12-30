@@ -108,6 +108,7 @@ var host = (function () {
         fetch: function (req) { return fixFetchResult(call("fetch", [prepRequest(req)])); },
         fetchText: function (req) { return fixFetchResult(call("fetchText", [prepRequest(req)])); },
         fetchPlaylist: function (req) { return call("fetchPlaylist", [prepRequest(req)]); },
+        webRender: function (url, opts) { return call("webRender", [String(url || (url && url.url) || ""), (typeof url === "object" && url) ? url : (opts || {})]); },
         resolveRedirects: function (urls) { return call("resolveRedirects", [urls || []]); },
         reserve: function (req) { return call("reserve", [req || {}]); },
         retries: function () { return call("retries", []); },

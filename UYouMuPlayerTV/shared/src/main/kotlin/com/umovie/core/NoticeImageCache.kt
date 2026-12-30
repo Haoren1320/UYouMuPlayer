@@ -3,9 +3,6 @@ package com.umovie.core
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.util.Base64
 
 /** Durable private application data. Each announcement image position has one current URL. */
 class NoticeImageCache(private val directory: File) {
@@ -24,7 +21,7 @@ class NoticeImageCache(private val directory: File) {
                 require(size in 24..(8 * 1024 * 1024))
                 val bytes = ByteArray(size)
                 input.readFully(bytes)
-                Base64.getEncoder().encodeToString(bytes)
+                Compat.b64Encode(bytes)
             }
         }.getOrNull()
     }
@@ -32,7 +29,7 @@ class NoticeImageCache(private val directory: File) {
         val f = file(slot)
         require(validUrl(url)) { "无效图片地址" }
         require(png.length <= 11_184_812) { "图片缓存过大" }
-        val data = Base64.getDecoder().decode(png)
+        val data = Compat.b64Decode(png)
         val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
         require(data.size in 24..(8 * 1024 * 1024) && data.copyOfRange(0, 8).contentEquals(signature)) { "无效图片缓存" }
         directory.mkdirs()
@@ -43,8 +40,7 @@ class NoticeImageCache(private val directory: File) {
                 output.writeInt(data.size)
                 output.write(data)
             }
-            try { Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
-            catch (_: java.nio.file.AtomicMoveNotSupportedException) { Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+            Compat.atomicMove(temp, f)
         } finally { temp.delete() }
         return true
     }

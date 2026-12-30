@@ -130,7 +130,7 @@
       "#nr-seek{flex:1;min-width:0;margin:0}",
       ".nr-seek-tip{position:absolute;top:-28px;left:50%;transform:translateX(-50%);background:rgba(30,25,18,.88);color:#fff;font-size:11px;padding:4px 10px;border-radius:8px;white-space:nowrap;pointer-events:none;z-index:5;max-width:80vw;overflow:hidden;text-overflow:ellipsis}",
       ".nr-tools-row{display:flex;align-items:center;justify-content:space-around;text-align:center}",
-      ".nr-tool{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;color:inherit;min-width:62px;padding:6px 10px;border-radius:12px}",
+      ".nr-tool{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;color:inherit;min-width:0;flex:1;padding:6px 4px;border-radius:12px}",
       ".nr-tool svg{width:22px!important;height:22px!important}",
       ".nr-tool.on{color:#d69a00;font-weight:700;background:rgba(245,193,54,.14)}",
       ".nr-root.nr-night .nr-tool.on{color:#f2c94c}",
@@ -263,7 +263,27 @@
     return cleanParagraphs(String(txt).split(/\r?\n+/));
   }
 
+  var __novelOfflineOnly = false;
   function fetchChapterContent(source, drama, ch, dramaId) {
+    if (window.CacheHub) {
+      return CacheHub.list().catch(function () { return []; }).then(function (list) {
+        var t = CacheHub.matchForChapter(list, ch, "novel", source);
+        var tryCache = (t && t.status === "completed") ? call("mcache.novelChapter", { id: t.id }).then(function (r) {
+          var paras = extractParas(r);
+          if (!paras.length) return null;
+          return { paras: paras, title: (r && r.title) || ch.title || ch.name, subPages: 1, offline: true };
+        }).catch(function () { return null; }) : Promise.resolve(null);
+        return tryCache.then(function (c) {
+          if (c) return c;
+          if (__novelOfflineOnly) return { paras: ["（本章尚未离线缓存）"], title: ch.title || ch.name, subPages: 1, offline: true };
+          return fetchChapterContentNet(source, drama, ch, dramaId);
+        });
+      }).catch(function () { return fetchChapterContentNet(source, drama, ch, dramaId); });
+    }
+    if (__novelOfflineOnly) return Promise.resolve({ paras: ["（本章尚未离线缓存）"], title: ch.title || ch.name, subPages: 1, offline: true });
+    return fetchChapterContentNet(source, drama, ch, dramaId);
+  }
+  function fetchChapterContentNet(source, drama, ch, dramaId) {
     var chUrl = (ch && (ch.chapterUrl || ch.url || ch.contentUrl)) || "";
     if (!chUrl && ch && ch.cid) chUrl = "http://www.xbiquwk.com/" + String(ch.bookKey || drama.bookKey || "") + "/" + ch.cid + ".html";
     var params = {
@@ -291,6 +311,7 @@
 
   function Reader(opts) {try{window.__NovelReaderRef=this;}catch(_e){}
     var self = this;
+    __novelOfflineOnly = !!(opts && (opts.offlineOnly || opts.fromDownloads || opts.cached));
     this.source = String(opts.source || "");
     this.drama = opts.drama || {};
     this.dramaId = String(this.drama.id || this.drama.sourceId || opts.sourceId || "");
@@ -427,6 +448,7 @@
           '<button type="button" class="nr-tool" data-nr-act="autoflip" id="nr-tool-auto">' + iconSvg("auto") + '<span>自动翻页</span></button>' +
           '<button type="button" class="nr-tool" data-nr-act="night" id="nr-tool-night">' + iconSvg("night") + '<span>夜间</span></button>' +
           '<button type="button" class="nr-tool" data-nr-act="settings">' + iconSvg("settings") + '<span>阅读设置</span></button>' +
+          '<button type="button" class="nr-tool" data-nr-act="cache" style="min-width:0;flex:1;padding:6px 4px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>缓存</span></button>' +
         '</div>' +
       '</div>' +
       '<div class="nr-mask" id="nr-mask" style="display:none"></div>' +
@@ -507,6 +529,10 @@
       b.addEventListener("click", function (e) {
         e.stopPropagation();
         var act = b.getAttribute("data-nr-act");
+        if (act === "cache") {
+          if (window.CacheHub) CacheHub.openSheet({ mediaType: "novel", source: self.source, drama: self.drama, chapters: self.chapters, index: (self.st && self.st.idx) || 0 });
+          return;
+        }
         if (act === "toc") self.openToc();
         else if (act === "settings") self.openSettings();
         else if (act === "night") {

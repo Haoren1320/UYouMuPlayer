@@ -3565,10 +3565,10 @@ async function tbOpenCard(d, source) {
     var pubId = idn.siteSource === source ? idn.rawId : idn.rawId;
     if (TvBox.isLinkSource(source) && idn.siteSource) {
       /* 进入详情页统一使用具体子源 id，保证播放解析缓存键一致 */
-      Router.push("detail", { source: idn.siteSource, sourceId: idn.rawId, drama: Object.assign({}, d, { id: idn.siteSource + ":" + idn.rawId, sourceId: idn.rawId }), title: d.title || d.name || "" });
+      ymOpenDetailEntry({ source: idn.siteSource, sourceId: idn.rawId, drama: Object.assign({}, d, { id: idn.siteSource + ":" + idn.rawId, sourceId: idn.rawId }), title: d.title || d.name || "" });
     } else {
       var plain = idn.rawId;
-      Router.push("detail", { source: idn.siteSource || source, sourceId: plain, drama: Object.assign({}, d, { id: (idn.siteSource || source) + ":" + plain, sourceId: plain }), title: d.title || d.name || "" });
+      ymOpenDetailEntry({ source: idn.siteSource || source, sourceId: plain, drama: Object.assign({}, d, { id: (idn.siteSource || source) + ":" + plain, sourceId: plain }), title: d.title || d.name || "" });
     }
     return true;
   }

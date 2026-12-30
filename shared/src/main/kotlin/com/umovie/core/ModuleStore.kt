@@ -90,6 +90,11 @@ class ModuleStore(private val store: Store,
         return out
     }
 
+    private fun uiAssetAllowed(rel: String): Boolean {
+        val n = rel.lowercase()
+        return n.endsWith(".html") || n.endsWith(".htm") || n.endsWith(".css") || n.endsWith(".js") || n.endsWith(".json") || n.endsWith(".svg") || n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp") || n.endsWith(".gif") || n.endsWith(".woff") || n.endsWith(".woff2")
+    }
+
     fun install(manifest: JSONObject, mainJs: String, extraFiles: Map<String, ByteArray> = emptyMap()): JSONObject {
         val id = manifest.optString("id").trim()
         require(validId(id)) { "模块 id 无效（小写字母/数字/_/-，≤64 字符，不允许系统保留名称）" }
@@ -110,8 +115,10 @@ class ModuleStore(private val store: Store,
                 File(stage, "main.js").writeText(mainJs, Charsets.UTF_8)
                 for ((rawRel, data) in extraFiles) {
                     val rel = rawRel.replace('\\', '/').removePrefix("/").removePrefix("./")
-                    if (!rel.startsWith("bridge/") || rel.contains("..") || rel.contains(":")) continue
-                    if (data.size > 64 * 1024 * 1024) continue
+                    val okBridge = rel.startsWith("bridge/") && !rel.contains("..") && !rel.contains(":")
+                    val okUi = rel.startsWith("ui/") && !rel.contains("..") && !rel.contains(":") && rel.length <= 240 && uiAssetAllowed(rel)
+                    if (!okBridge && !okUi) continue
+                    if (data.size > (if (okUi) 16L * 1024 * 1024 else 64L * 1024 * 1024)) continue
                     val dest = File(stage, rel)
                     dest.parentFile?.mkdirs()
                     dest.writeBytes(data)
@@ -141,7 +148,7 @@ class ModuleStore(private val store: Store,
         var mainText: String? = null
         var total = 0L
         val extras = HashMap<String, ByteArray>()
-        ZipInputStream(bytes.inputStream()).use { zis ->
+        ZipInputStream(bytes.inputStream(), java.nio.charset.Charset.forName("GB18030")).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
                 if (entry.isDirectory) { zis.closeEntry(); continue }
@@ -149,7 +156,8 @@ class ModuleStore(private val store: Store,
                 val isRootManifest = norm == "manifest.json"
                 val isRootMain = norm == "main.js"
                 val isBridge = norm.startsWith("bridge/") && !norm.contains("..") && !norm.contains(":") && norm.length <= 500
-                if (!isRootManifest && !isRootMain && !isBridge) { zis.closeEntry(); continue }
+                val isUi = norm.startsWith("ui/") && !norm.contains("..") && !norm.contains(":") && norm.length <= 240 && uiAssetAllowed(norm)
+                if (!isRootManifest && !isRootMain && !isBridge && !isUi) { zis.closeEntry(); continue }
                 val output = java.io.ByteArrayOutputStream()
                 val buf = ByteArray(32768)
                 while (true) {
@@ -163,7 +171,7 @@ class ModuleStore(private val store: Store,
                 when {
                     isRootManifest -> if (manifestText == null) manifestText = String(data, Charsets.UTF_8)
                     isRootMain -> if (mainText == null) mainText = String(data, Charsets.UTF_8)
-                    isBridge -> extras[norm] = data
+                    isBridge || isUi -> extras[norm] = data
                 }
                 zis.closeEntry()
             }
@@ -175,7 +183,7 @@ class ModuleStore(private val store: Store,
 
     /** Read manifest.json from a zip without installing it. */
     fun peekManifest(bytes: ByteArray): JSONObject? {
-        ZipInputStream(bytes.inputStream()).use { zis ->
+        ZipInputStream(bytes.inputStream(), java.nio.charset.Charset.forName("GB18030")).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
                 val norm = entry.name.replace('\\', '/').removePrefix("/").removePrefix("./")
@@ -218,11 +226,60 @@ class ModuleStore(private val store: Store,
         ExportBundle(out.toByteArray(), if (folders.size == 1) folders.single() + ".zip" else "优幕-视频源.zip")
     }
 
+    /** Export plugin modules including bridge/ attachments. A single-plugin zip uses root-level files for direct local import. */
+    fun exportPluginZip(ids: List<String>): ExportBundle = synchronized(lock) {
+        require(ids.isNotEmpty() && ids.size <= 200) { "请选择 1–200 个插件" }
+        val custom = meta().optJSONObject("custom") ?: JSONObject()
+        val entries = ids.distinct().map { id ->
+            val mf = manifest(id) ?: error("插件未安装：$id")
+            val title = custom.optJSONObject(id)?.optString("name").orEmpty()
+                .ifBlank { mf.optString("title").ifBlank { mf.optString("name", id) }.ifBlank { id } }
+            Triple(id, mf, title)
+        }
+        val folders = ModuleExportNames.allocate(entries.map { (id, _, title) -> title to id })
+        val single = folders.size == 1
+        val out = java.io.ByteArrayOutputStream(); var uncompressed = 0L
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            for ((i, entry) in entries.withIndex()) {
+                val (id, mf, _) = entry
+                val dir = File(modulesDir, id)
+                val prefix = if (single) "" else folders[i] + "/"
+                val files = linkedMapOf<String, File>()
+                files["manifest.json"] = File(dir, "manifest.json")
+                files["main.js"] = File(dir, "main.js")
+                File(dir, "bridge").takeIf { it.isDirectory }?.walkTopDown()?.forEach { f ->
+                    if (f.isFile) {
+                        val rel = f.relativeTo(dir).invariantSeparatorsPath
+                        if (rel.startsWith("bridge/") && !rel.contains("..") && rel.length <= 480) files[rel] = f
+                    }
+                }
+                File(dir, "ui").takeIf { it.isDirectory }?.walkTopDown()?.forEach { f ->
+                    if (f.isFile) {
+                        val rel = f.relativeTo(dir).invariantSeparatorsPath
+                        if (rel.startsWith("ui/") && !rel.contains("..") && rel.length <= 240 && uiAssetAllowed(rel) && f.length() <= 16L * 1024 * 1024) files[rel] = f
+                    }
+                }
+                for ((rel, f) in files) {
+                    val bytes = if (rel == "manifest.json") mf.toString(2).toByteArray(Charsets.UTF_8)
+                        else if (rel == "main.js") (mainJs(id) ?: error("缺少插件规则：$id")).toByteArray(Charsets.UTF_8)
+                        else f.readBytes()
+                    uncompressed += bytes.size
+                    require(bytes.size <= 64 * 1024 * 1024 && uncompressed <= 160L * 1024 * 1024) { "插件文件大小超限" }
+                    zip.putNextEntry(java.util.zip.ZipEntry(prefix + rel)); zip.write(bytes); zip.closeEntry()
+                    require(out.size() <= 64L * 1024 * 1024) { "导出插件包超过 64MB" }
+                }
+            }
+        }
+        ExportBundle(out.toByteArray(), if (single) folders.single() + ".zip" else "优幕-插件包.zip")
+    }
+
     fun importBundle(bytes: ByteArray): JSONObject {
         require(bytes.size <= MAX_BUNDLE) { "模块包超过 32MB" }
         val groups = linkedMapOf<String, MutableMap<String,String>>()
+        val rawEntries = linkedMapOf<String, ByteArray>()
+        val groupDirs = linkedMapOf<String, String>()
         var total = 0L; var count = 0
-        ZipInputStream(bytes.inputStream()).use { zip ->
+        ZipInputStream(bytes.inputStream(), java.nio.charset.Charset.forName("GB18030")).use { zip ->
             while (true) {
                 val e = zip.nextEntry ?: break
                 require(++count <= 2000) { "ZIP 条目过多" }
@@ -235,19 +292,37 @@ class ModuleStore(private val store: Store,
                     total += n; require(total <= 64L*1024*1024 && out.size()+n <= 8*1024*1024) { "解压大小超限" }
                     out.write(buf,0,n)
                 }
-                if (e.isDirectory || name !in listOf("manifest.json","main.js")) continue
-                val group = groups.getOrPut(path.substringBeforeLast('/', "")) { linkedMapOf() }
-                require(group.put(name, out.toString("UTF-8")) == null) { "重复模块文件：$path" }
+                if (e.isDirectory) { zip.closeEntry(); continue }
+                val parentDir = if (path.contains('/')) path.substringBeforeLast('/') else ""
+                if (name in listOf("manifest.json", "main.js")) {
+                    val group = groups.getOrPut(parentDir) { linkedMapOf() }
+                    require(group.put(name, out.toString("UTF-8")) == null) { "重复模块文件：$path" }
+                    groupDirs[parentDir] = parentDir
+                    rawEntries[path] = out.toByteArray()
+                } else {
+                    val uiIdx = path.indexOf("/ui/")
+                    if (uiIdx > 0) rawEntries[path] = out.toByteArray()
+                }
+                zip.closeEntry()
             }
         }
         require(groups.isNotEmpty() && groups.size <= 500) { "没有有效模块或模块过多" }
         val parsed = groups.map { (path, pair) ->
             require(pair.size == 2) { "模块缺少 manifest.json 或 main.js：$path" }
-            JSONObject(pair.getValue("manifest.json")) to pair.getValue("main.js")
+            val extras = HashMap<String, ByteArray>()
+            val baseDir = groupDirs[path] ?: ""
+            val prefix = if (baseDir.isNotEmpty()) "$baseDir/ui/" else "ui/"
+            for ((k, v) in rawEntries) {
+                if (k.startsWith(prefix)) {
+                    val rel = "ui/" + k.substring(prefix.length)
+                    if (!rel.contains("..") && !rel.contains(":") && rel.length <= 240 && uiAssetAllowed(rel) && v.size <= 16L * 1024 * 1024) extras[rel] = v
+                }
+            }
+            Triple(JSONObject(pair.getValue("manifest.json")), pair.getValue("main.js"), extras)
         }
         require(parsed.map { it.first.optString("id") }.distinct().size == parsed.size) { "模块 ID 重复" }
         val installed = JSONArray(); val failed = JSONArray()
-        for ((mf, js) in parsed) try { installed.put(install(mf, js)) } catch(e:Exception) {
+        for ((mf, js, extras) in parsed) try { installed.put(install(mf, js, extras)) } catch(e:Exception) {
             failed.put(JSONObject().put("id",mf.optString("id")).put("error",e.message ?: "安装失败"))
         }
         return JSONObject().put("installed", installed).put("failed", failed)

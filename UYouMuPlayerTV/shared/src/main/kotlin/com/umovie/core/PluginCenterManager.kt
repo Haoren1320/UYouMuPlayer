@@ -58,7 +58,24 @@ class PluginCenterManager(
     private val tasks = ConcurrentHashMap<String, DownloadTask>()
     private val lastCatalog = ConcurrentHashMap<String, JSONObject>() // key -> raw catalog item (keeps url privately)
 
-    private fun state(): JSONObject = runCatching { if (stateFile.isFile) JSONObject(stateFile.readText(Charsets.UTF_8)) else JSONObject() }.getOrDefault(JSONObject())
+        fun state(): JSONObject = runCatching { if (stateFile.isFile) JSONObject(stateFile.readText(Charsets.UTF_8)) else JSONObject() }.getOrDefault(JSONObject())
+
+    fun localPluginIds(): List<String> {
+        val ids = LinkedHashSet<String>()
+        runCatching {
+            val im = state().optJSONObject("installedByKey") ?: return@runCatching
+            val ks = im.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val rec = im.optJSONObject(k) ?: continue
+                if (rec.optString("url").startsWith("local://")) {
+                    val mid = rec.optString("moduleId").trim()
+                    if (mid.isNotEmpty() && modules.manifest(mid) != null) ids.add(mid)
+                }
+            }
+        }
+        return ids.toList()
+    }
     private fun saveState(s: JSONObject) {
         try { stateFile.writeText(s.toString(), Charsets.UTF_8) } catch (_: Throwable) {}
     }
@@ -97,11 +114,13 @@ class PluginCenterManager(
         val t = raw.trim()
         if (t.isEmpty()) return ""
         return when (t.lowercase()) {
-            "小说", "novel", "book", "fiction" -> "小说"
+            "小说", "novel", "book", "fiction", "text" -> "小说"
             "漫画", "comic", "manga", "manhua" -> "漫画"
             "直播", "live" -> "直播"
-            "视频", "影视", "video", "movie", "drama" -> "视频"
-            else -> ""
+            "视频", "影视", "短剧", "video", "movie", "drama", "film" -> "视频"
+            "音乐", "music", "song", "audio_music" -> "音乐"
+            "听书", "有声", "有声书", "audiobook", "audio_book" -> "听书"
+            else -> if (t.length <= 20 && t.none { it.isWhitespace() || it.isISOControl() }) t else ""
         }
     }
 
@@ -328,8 +347,12 @@ class PluginCenterManager(
             } else "0"
             val updateAvailable = installed && compareVer(remoteVer, localVer) > 0
             val needBridge = (installed && needsBridgeFor(mid)) || isHongguoItem(raw)
+            val hasCustomUi = if (installed) {
+                runCatching { PluginUiSupport.moduleDir(store, mid)?.let { d -> val mf = modules.manifest(mid); if (mf != null) PluginUiSupport.meta(d, mf, bizTypeForModule(mid)) != null else false } == true }.getOrDefault(false)
+            } else raw.optBoolean("customUi", false)
             val card = JSONObject()
                 .put("key", key)
+                .put("customUi", hasCustomUi)
                 .put("type", raw.optString("type").trim().ifEmpty { if (installed) bizTypeForModule(mid) else "" })
                 .put("title", title)
                 .put("desc", raw.optString("desc").ifBlank { "优幕专属视频源插件" })
@@ -372,7 +395,13 @@ class PluginCenterManager(
                 val mDesc = mfObj.optString("desc").ifBlank { mfObj.optString("description") }.ifBlank { "本地导入插件" }
                 val mIcon = mfObj.optString("icon").ifBlank { mfObj.optString("logo") }
                 val caps = mfObj.optJSONArray("capabilities")
-                var mType = mfObj.optString("contentType").ifBlank { mfObj.optString("bizType") }.trim()
+                val rawTypeLabel = mfObj.optString("type").trim()
+                val typeLabelOk = rawTypeLabel.isNotBlank() && rawTypeLabel != "插件" && rawTypeLabel != "模块" && rawTypeLabel != "视频源"
+                var mType = normalizeBizType(mfObj.optString("bizType"))
+                    .ifEmpty { if (typeLabelOk) normalizeBizType(rawTypeLabel) else "" }
+                    .ifEmpty { normalizeBizType(mfObj.optString("contentType")) }
+                val customUiType = mfObj.optJSONObject("customUi")?.optString("type") ?: mfObj.optJSONObject("customUi")?.optString("bizType") ?: ""
+                if (mType.isEmpty() && customUiType.isNotBlank()) mType = normalizeBizType(customUiType)
                 if (mType.isEmpty() && pair.second.optString("type").isNotBlank()) mType = normalizeBizType(pair.second.optString("type"))
                 if (mType.isEmpty()) mType = bizTypeForModule(mId)
                 if (mType.isEmpty() && caps != null) {
@@ -392,6 +421,8 @@ class PluginCenterManager(
                     .put("installed", true)
                     .put("enabled", isEnabledModule(mId))
                     .put("active", store.settings().optString("activePluginId", "") == mId)
+                    .put("customUi", PluginUiSupport.moduleDir(store, mId)?.let { d -> PluginUiSupport.meta(d, mfObj, mType) != null } == true)
+                    .put("uiBadge", if (PluginUiSupport.moduleDir(store, mId)?.let { d -> PluginUiSupport.meta(d, mfObj, mType) != null } == true) "UI 布局" else "")
                     .put("moduleId", mId)
                     .put("icon", mIcon)
                     .put("updateAvailable", false)
@@ -401,17 +432,43 @@ class PluginCenterManager(
                     .put("task", JSONObject().put("status", "idle").put("downloaded", 0).put("total", -1).put("speedBps", 0).put("progress", -1.0).put("error", "")))
             }
         }
-        val typeListOut = JSONArray()
+        val typeSet = LinkedHashSet<String>()
         val remoteTl = root.optJSONArray("typeList")
         if (remoteTl != null) {
             for (ti in 0 until remoteTl.length()) {
                 val tv = remoteTl.optString(ti).trim()
-                if (tv.isNotEmpty() && typeListOut.toString().indexOf("\"" + tv + "\"") < 0) typeListOut.put(tv)
+                if (tv.isNotEmpty()) typeSet.add(tv)
             }
         }
-        if (typeListOut.length() == 0) {
-            listOf("漫画", "视频", "直播", "小说").forEach { typeListOut.put(it) }
+        val baseOrder = listOf("漫画", "视频", "直播", "小说", "音乐")
+        for (b0 in baseOrder) typeSet.add(b0)
+        // 合并插件声明的自定义/新类型（含本地导入插件类型），实现标签栏动态扩展（严格去重）
+        runCatching {
+            val extra = LinkedHashSet<String>()
+            val stT = state()
+            val tbm = stT.optJSONObject("typeByModule")
+            if (tbm != null) {
+                val ks = tbm.keys()
+                while (ks.hasNext()) { val k = ks.next(); val v = normalizeBizType(tbm.optString(k)); if (v.isNotEmpty()) extra.add(v) }
+            }
+            val im = stT.optJSONObject("installedByKey")
+            if (im != null) {
+                val ks2 = im.keys()
+                while (ks2.hasNext()) {
+                    val k = ks2.next(); val rec = im.optJSONObject(k) ?: continue
+                    val v = normalizeBizType(rec.optString("type")).ifEmpty { bizTypeForModule(rec.optString("moduleId")) }
+                    if (v.isNotEmpty()) extra.add(v)
+                }
+            }
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val bt = normalizeBizType(o.optString("bizType")).ifEmpty { normalizeBizType(o.optString("type")) }
+                if (bt.isNotEmpty()) extra.add(bt)
+            }
+            for (e in extra) typeSet.add(e)
         }
+        val typeListOut = JSONArray()
+        for (t in typeSet) typeListOut.put(t)
         return JSONObject()
             .put("typeList", typeListOut)
             .put("title", root.optString("title").ifBlank { "插件中心" })
@@ -658,7 +715,7 @@ class PluginCenterManager(
         return ""
     }
 
-    fun installLocal(base64: String, name: String): JSONObject {
+    fun installLocal(base64: String, name: String, activate: Boolean = true): JSONObject {
         val bytes = try { Compat.b64Decode(base64) } catch (_: Throwable) { throw IllegalArgumentException("本地文件读取失败") }
         require(bytes.size in 64 until 96 * 1024 * 1024) { "请选择有效的插件 ZIP 包（小于 96MB）" }
         val mf = modules.peekManifest(bytes)
@@ -670,7 +727,7 @@ class PluginCenterManager(
         val midResolved = mf?.optString("id")?.trim().orEmpty()
         val localBiz = inferLocalBizType(midResolved, title, mf)
         val catalogRaw = JSONObject().put("title", title).put("version", version).put("desc", localDesc).put("url", "local://$key").put("type", localBiz)
-        val result = installZipBytes(bytes, version, key, catalogRaw, true)
+        val result = installZipBytes(bytes, version, key, catalogRaw, true && activate)
         onEvent("pluginInstalled", JSONObject().put("key", key).put("title", result.optString("title")).put("data", result))
         return result.put("moduleId", result.optString("moduleId")).put("needsBridge", needsBridgeFor(result.optString("moduleId")))
     }
@@ -771,7 +828,13 @@ class PluginCenterManager(
     fun isPluginManagedSource(id: String): Boolean {
         if (id.isBlank()) return false
         if (id == "hongguo") return true
-        if (modules.manifest(id)?.optString("bridgeManaged") == "hongguo") return true
+        if (store.settings().optString("activePluginId", "") == id) return true
+        val pmf = modules.manifest(id)
+        if (pmf != null) {
+            if (pmf.optString("bridgeManaged").isNotBlank()) return true
+            if (pmf.optBoolean("youmuExclusive", false)) return true
+            if (pmf.has("pluginBridge") || pmf.has("customUi")) return true
+        }
         val map = state().optJSONObject("installedByKey")
         if (map != null) {
             val it = map.keys()
@@ -808,8 +871,6 @@ class PluginCenterManager(
         store.setSetting("currentSource", mid)
         if (needBridge) {
             bridge.startAsync()
-        } else if (prevWasBridge) {
-            Thread { runCatching { bridge.stopLocal() } }.apply { isDaemon = true }.start()
         }
         onEvent("pluginActivated", JSONObject().put("moduleId", mid).put("title", mf.optString("title")))
     }
@@ -848,7 +909,9 @@ class PluginCenterManager(
                 if (isValidRestoreCandidate(id, excluded)) { prev = id; break }
             }
         }
-        // Disable the plugin module so enabled-module lists (home/search/global) never fall back to it.
+        val curCsNow = settings.optString("currentSource", "").trim()
+        val userSwitchedAway = curCsNow.isNotBlank() && curCsNow != activeId && curCsNow != pluginMid && !isPluginManagedSource(curCsNow)
+        if (userSwitchedAway) prev = curCsNow
         val disableTargets = setOf(pluginMid, activeId).filter { it.isNotBlank() && modules.manifest(it) != null }
         for (d in disableTargets) runCatching { modules.setEnabled(d, false) }
         if (prev.isNotBlank() && modules.manifest(prev) != null) runCatching { modules.setEnabled(prev, true) }
@@ -857,7 +920,6 @@ class PluginCenterManager(
         store.setSetting("prevSourceBeforePlugin", "")
         if (prev.isNotBlank()) store.setSetting("lastNonPluginSource", prev)
         store.setSetting("hongguoUseRemoteService", false)
-        Thread { runCatching { bridge.stopLocal() } }.apply { isDaemon = true }.start()
         val result = JSONObject().put("ok", true).put("moduleId", "").put("restoredSource", prev)
         onEvent("pluginActivated", JSONObject(result.toString()))
         onEvent("modulesChanged", JSONObject())

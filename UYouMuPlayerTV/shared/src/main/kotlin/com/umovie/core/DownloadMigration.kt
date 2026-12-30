@@ -2,8 +2,6 @@ package com.umovie.core
 
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.security.MessageDigest
 
 /** Pausing is cooperative, at bounded chunks, including verification. */
@@ -21,9 +19,9 @@ internal class MigrationControl {
 
 internal object DownloadMigration {
     fun files(dir: File): List<File> {
-        require(Files.isDirectory(dir.toPath(), NOFOLLOW_LINKS)) { "原缓存目录不存在或为链接：$dir" }
+        require(dir.isDirectory && !Compat.isSymbolicLink(dir)) { "原缓存目录不存在或为链接：$dir" }
         return (dir.listFiles() ?: error("无法读取原目录：$dir")).sortedBy { it.name }.also { entries ->
-            require(entries.isNotEmpty() && entries.all { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) }) { "缓存包含非普通文件，已停止迁移" }
+            require(entries.isNotEmpty() && entries.all { (it.isFile && !Compat.isSymbolicLink(it)) }) { "缓存包含非普通文件，已停止迁移" }
         }
     }
 

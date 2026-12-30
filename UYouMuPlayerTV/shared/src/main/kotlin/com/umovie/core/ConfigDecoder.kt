@@ -2,7 +2,6 @@ package com.umovie.core
 
 import com.github.avbox.osc.util.AES
 import com.github.avbox.osc.util.AppLog
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -28,7 +27,7 @@ object ConfigDecoder {
         val marker = PACKED_MARKER.find(text) ?: return null
         return try {
             val payload = text.substring(marker.range.last + 1)
-            String(Base64.getMimeDecoder().decode(payload), Charsets.UTF_8)
+            String(Compat.b64Decode(payload), Charsets.UTF_8)
         } catch (th: Throwable) {
             AppLog.e("ConfigDecoder", "packed config decode failed", th)
             null

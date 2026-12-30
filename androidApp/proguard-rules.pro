@@ -46,3 +46,5 @@
 -dontwarn com.google.gson.**
 
 
+
+-keep class app.uaoan.umovie.** { *; }

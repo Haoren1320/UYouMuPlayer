@@ -211,7 +211,7 @@ class DesktopBridge(
             }
             "device.saveBackup" -> {
                 ok(id,true)
-                pool.execute { try { var selected:File?=null;SwingUtilities.invokeAndWait { val d=FileDialog(awtWindow as? Frame,"导出优幕备份",FileDialog.SAVE);d.file=if(p.optString("kind")=="layout")"调整界面.json" else "优幕-观看记录-${System.currentTimeMillis()}.json";d.isVisible=true;if(d.directory!=null&&d.file!=null)selected=File(d.directory,d.file);d.dispose() };val f=selected;if(f==null)emit("backupSaved",JSONObject().put("cancelled",true).toString()) else { f.writeText(p.getString("text"),Charsets.UTF_8);emit("backupSaved",JSONObject().put("ok",true).put("path",f.absolutePath).toString()) } }
+                pool.execute { try { var selected:File?=null;SwingUtilities.invokeAndWait { val d=FileDialog(awtWindow as? Frame,"导出优幕文件",FileDialog.SAVE);val customName=p.optString("name").replace(Regex("[\\\\/:*?\"<>|]"),"_").trim();d.file=if(customName.isNotBlank())customName else if(p.optString("kind")=="layout")"调整界面.json" else "优幕-观看记录-${System.currentTimeMillis()}.json";d.isVisible=true;if(d.directory!=null&&d.file!=null)selected=File(d.directory,d.file);d.dispose() };val f=selected;if(f==null)emit("backupSaved",JSONObject().put("cancelled",true).toString()) else { f.writeText(p.getString("text"),Charsets.UTF_8);emit("backupSaved",JSONObject().put("ok",true).put("path",f.absolutePath).toString()) } }
                     catch(e:Throwable){emit("backupSaved",JSONObject().put("error",e.message?:"保存失败").toString())} }
             }
             "device.openExternal" -> pool.execute {
@@ -334,13 +334,15 @@ class DesktopBridge(
                 }catch(e:Throwable){emit("themeExported",JSONObject().put("error",e.message?:"导出失败").toString())} }
             }
             "device.exportModules" -> {
+                val isPlugin = p.optString("kind", "") == "plugin"
+                val evName = if (isPlugin) "pluginExported" else "moduleExported"
                 ok(id,true)
                 pool.execute { try {
                     val a=p.getJSONArray("ids");val ids=(0 until a.length()).map{a.getString(it)}
-                    val bundle=core.modules.exportBundle(ids);val bytes=bundle.bytes;var dest:File?=null
-                    SwingUtilities.invokeAndWait { val d=FileDialog(awtWindow as? Frame,"导出视频源",FileDialog.SAVE);d.file=bundle.fileName;d.isVisible=true;if(d.directory!=null&&d.file!=null)dest=File(d.directory,if(d.file.endsWith(".zip",true))d.file else d.file+".zip");d.dispose() }
-                    if(dest==null)emit("moduleExported",JSONObject().put("cancelled",true).toString()) else {dest!!.writeBytes(bytes);emit("moduleExported",JSONObject().put("ok",true).toString())}
-                }catch(e:Throwable){emit("moduleExported",JSONObject().put("error",e.message?:"导出失败").toString())} }
+                    val bundle=if(isPlugin)core.modules.exportPluginZip(ids)else core.modules.exportBundle(ids);val bytes=bundle.bytes;var dest:File?=null
+                    SwingUtilities.invokeAndWait { val d=FileDialog(awtWindow as? Frame,if(isPlugin)"导出插件" else "导出视频源",FileDialog.SAVE);d.file=bundle.fileName;d.isVisible=true;if(d.directory!=null&&d.file!=null)dest=File(d.directory,if(d.file.endsWith(".zip",true))d.file else d.file+".zip");d.dispose() }
+                    if(dest==null)emit(evName,JSONObject().put("cancelled",true).toString()) else {dest!!.writeBytes(bytes);emit(evName,JSONObject().put("ok",true).put("path",dest!!.absolutePath).toString())}
+                }catch(e:Throwable){emit(evName,JSONObject().put("error",e.message?:"导出失败").toString())} }
             }
             "device.importModuleFolders", "device.importModuleZips" -> {
                 ok(id,true)
@@ -397,6 +399,25 @@ class DesktopBridge(
                     if(p.optBoolean("force")) forceExit() else exit()
                 }
             }
+            "device.pickExpandZip" -> {
+                ok(id, JSONObject().put("pending", true))
+                pool.execute { try {
+                    val selected = openNative("选择拓展包 ZIP", multiple = false, accept = ".zip")
+                    if (selected.isEmpty()) emit("expandImported", JSONObject().put("cancelled", true).toString())
+                    else { val f = selected[0]; val r = core.expand.installLocal(java.util.Base64.getEncoder().encodeToString(f.readBytes()), f.name); r.put("ok", true); emit("expandImported", r.toString()) }
+                } catch (e: Throwable) { emit("expandImported", JSONObject().put("error", e.message ?: "导入拓展失败").toString()) } }
+            }
+            "device.exportExpandZip" -> {
+                ok(id, true)
+                pool.execute { try {
+                    val ka = p.optJSONArray("keys")
+                    val keys = if (ka != null) (0 until ka.length()).map { ka.optString(it) } else listOf(p.optString("key"))
+                    val (bytes, fileName) = core.expand.exportZipBytes(keys)
+                    var dest: File? = null
+                    SwingUtilities.invokeAndWait { val d = FileDialog(awtWindow as? Frame, "导出拓展包", FileDialog.SAVE); d.file = fileName; d.isVisible = true; if (d.directory != null && d.file != null) dest = File(d.directory, if (d.file.endsWith(".zip", true)) d.file else d.file + ".zip"); d.dispose() }
+                    if (dest == null) emit("expandExported", JSONObject().put("cancelled", true).toString()) else { dest!!.writeBytes(bytes); emit("expandExported", JSONObject().put("ok", true).put("path", dest!!.absolutePath).toString()) }
+                } catch (e: Throwable) { emit("expandExported", JSONObject().put("error", e.message ?: "导出失败").toString()) } }
+            }
             else -> ok(id, JSONObject().put("unsupported", true))
         }
     }
@@ -414,9 +435,9 @@ class DesktopBridge(
             top.layoutData = org.eclipse.swt.layout.GridData(org.eclipse.swt.layout.GridData.FILL_HORIZONTAL)
             top.layout = org.eclipse.swt.layout.RowLayout()
             val hint = org.eclipse.swt.widgets.Label(top, org.eclipse.swt.SWT.NONE)
-            hint.text = "  在网页中完成扫码或登录，检测到网盘 Cookie 后自动完成并保存  "
+            hint.text = "  " + p.optString("hint").ifBlank { "在网页中完成扫码或登录，检测到网盘 Cookie 后自动完成并保存" } + "  "
             val btnOk = org.eclipse.swt.widgets.Button(top, org.eclipse.swt.SWT.PUSH)
-            btnOk.text = "完成授权"
+            btnOk.text = p.optString("doneText").ifBlank { "完成授权" }
             val btnExt = org.eclipse.swt.widgets.Button(top, org.eclipse.swt.SWT.PUSH)
             btnExt.text = "外部浏览器打开"
             val btnClose = org.eclipse.swt.widgets.Button(top, org.eclipse.swt.SWT.PUSH)
@@ -465,6 +486,7 @@ class DesktopBridge(
                     "bili" -> ck.contains("SESSDATA=")
                     "ali" -> ck.contains("cookie_token=") || ck.contains("refresh_token=")
                     "pan123" -> ck.contains("token=")
+                    "lanzou" -> ck.contains("ylogin=") || ck.contains("phpdisk_info=")
                     else -> false
                 }
             }
@@ -535,10 +557,11 @@ class DesktopBridge(
             }
             runCatching { disp.dispose() }
             val r = result.get() ?: JSONObject().put("ok", true).put("closed", true)
+            if (!r.has("data")) r.put("data", JSONObject(r.toString()))
             resolve(id, r.toString())
         } catch (t: Throwable) {
             runCatching { java.awt.Desktop.getDesktop().browse(java.net.URI(startUrl)) }
-            resolve(id, JSONObject().put("ok", true).put("closed", true).put("external", true).put("fallback", true).toString())
+            val fbObj = JSONObject().put("ok", true).put("closed", true).put("external", true).put("fallback", true); fbObj.put("data", JSONObject(fbObj.toString())); resolve(id, fbObj.toString())
         }
     }
 

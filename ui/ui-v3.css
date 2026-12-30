@@ -1078,7 +1078,7 @@ body[data-design] .cb-input-wrap input.cb-input, .cb-input-wrap .cb-input, .cb-i
 
 /* 8. Detail page V4 redesign */
 .detail-actions-v4 { display: flex !important; align-items: stretch !important; gap: 12px !important; margin: 14px 0 14px !important; }
-.d-play-btn { flex: 1 1 auto !important; min-width: 0 !important; height: 52px !important; border: none !important; border-radius: 15px !important; padding: 0 18px !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 10px !important; background: linear-gradient(135deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 78%, #7b61ff) 100%) !important; color: #fff !important; box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 32%, transparent) !important; cursor: pointer; }
+.d-play-btn { flex: 1 1 auto !important; min-width: 0 !important; height: 52px !important; border: none !important; border-radius: 15px !important; padding: 0 18px !important; display: flex !important; align-items: center !important; justify-content: center !important; gap: 10px !important; background-color: var(--primary); background-image: linear-gradient(135deg, var(--primary) 0%, var(--primary2, #7b61ff) 100%); color: #fff !important; box-shadow: 0 8px 22px rgba(0, 0, 0, .16); cursor: pointer; }
 .d-play-btn:disabled { opacity: .55; box-shadow: none !important; }
 .d-play-ico { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; background: rgba(255,255,255,.22); border-radius: 50%; }
 .d-play-ico svg { width: 15px !important; height: 15px !important; fill: #fff; }
@@ -3513,7 +3513,7 @@ body .player-stage .p-top #p-back svg {
 #ph-grid .ph-tag { font-size: 10px !important; padding: 1px 6px !important; border-radius: 6px !important; }
 #ph-grid .ph-title-row { gap: 5px !important; flex-wrap: nowrap !important; overflow: hidden; }
 #ph-grid .ph-title-row .ph-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
-#ph-grid .ph-desc {
+#ph-grid .ph-desc:not(.ph-card-desc) {
   font-size: 11.5px !important; line-height: 1.4 !important; margin-top: 3px !important;
   display: -webkit-box !important; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
 }

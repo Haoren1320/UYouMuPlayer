@@ -53,7 +53,7 @@ internal class WindowsKernels(private val dir: File, private val proxy: ProxySer
                 progress=Progress(id,"extracting",bytes,if(total>0)total else bytes)
             }
             KernelArchive.extract(id,archive,script)
-            java.nio.file.Files.move(script.toPath(),file(id).toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            Compat.atomicMove(script, file(id))
             progress=progress.copy(phase="done",speed=0)
             return JSONObject().put("id",id).put("installed",true).put("bytes",file(id).length())
         }catch(e:Throwable){progress=progress.copy(phase="error",speed=0,error=e.message?:e.javaClass.simpleName);throw e}

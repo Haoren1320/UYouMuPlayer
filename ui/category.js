@@ -245,6 +245,12 @@ Pages.discover=function(root,params){
 var DiscoverPrewarm={root:null};
 window.prewarmDiscover=function(){
  if(isDesktop()||!App.ready)return;
+ // r50: 自带 UI 插件接管时绝不预热/写入原生分类缓存，避免点「分类」绕过插件 UI 卡在原生加载
+ if(window.PluginCustomUI){
+  var __pcuSt=window.PluginCustomUI.status;
+  if(__pcuSt&&__pcuSt.enabled)return;
+  if(!__pcuSt&&window.PluginCustomUI.refresh){window.PluginCustomUI.refresh(false).then(function(st){if(st&&!st.enabled&&window.__pcuPrewarmNative)try{window.__pcuPrewarmNative();}catch(_){} });return;}
+ }
  if(Router.current&&Router.current.page==="category")return;
  if(!window.mainTabs)return;
  if(mainTabs.category&&mainTabs.category.root&&mainTabs.category.root.__alive)return;

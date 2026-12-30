@@ -233,6 +233,34 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
             noFrameStage = 3; lastError = "VIDEO_NO_FRAME: 视频解码器无画面输出"; snapshot()
         }
     }
+    private fun collectHeaders(p: JSONObject): HashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        fun putSafe(k: String, v: String) {
+            val key = k.trim()
+            if (key.isNotEmpty() && v.isNotBlank()) out[key] = v.trim()
+        }
+        p.optJSONObject("headers")?.let { ho ->
+            for (k in ho.keys()) {
+                val v = ho.optString(k, "")
+                if (v.isNotBlank()) putSafe(k, v)
+            }
+        }
+        val cred = p.optJSONObject("credentials")
+        val ref = p.optString("referer").ifBlank { cred?.optString("referer").orEmpty() }
+        val ua = p.optString("userAgent").ifBlank { cred?.optString("userAgent").orEmpty() }
+        val cookie = p.optString("cookie").ifBlank { cred?.optString("cookie").orEmpty() }
+        val origin = p.optString("origin").ifBlank { cred?.optString("origin").orEmpty() }
+        if (ref.isNotBlank() && out.keys.none { it.equals("Referer", true) }) putSafe("Referer", ref)
+        if (cookie.isNotBlank() && out.keys.none { it.equals("Cookie", true) }) putSafe("Cookie", cookie)
+        if (origin.isNotBlank() && out.keys.none { it.equals("Origin", true) }) putSafe("Origin", origin)
+        if (ua.isNotBlank()) {
+            out.keys.firstOrNull { it.equals("User-Agent", true) }?.let { out.remove(it) }
+            out["User-Agent"] = ua
+        }
+        if (out.keys.none { it.equals("User-Agent", true) }) out["User-Agent"] = Http.DEFAULT_UA
+        return HashMap(out)
+    }
+
     private fun openExo(p: JSONObject) {
         renderedFirstFrame = false
         val mode = p.optString("decoder", "auto")
@@ -248,7 +276,9 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
             }
         }
         val renderer = DefaultRenderersFactory(activity).setMediaCodecSelector(selector).setEnableDecoderFallback(true)
-        val source = DefaultMediaSourceFactory(OkHttpDataSource.Factory(Http.client))
+        val reqHeaders = collectHeaders(p)
+        val dsFactory = OkHttpDataSource.Factory(Http.client).setDefaultRequestProperties(reqHeaders)
+        val source = DefaultMediaSourceFactory(dsFactory)
         val exo = ExoPlayer.Builder(activity, renderer).setMediaSourceFactory(source)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15000, 60000, 1000, 2500).build()).build()
         exo.setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
@@ -327,6 +357,16 @@ class NativePlayback(private val activity: Activity, private val frame: FrameLay
             mp.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "framedrop", 1L)
             mp.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "enable-accurate-seek", 1L)
             mp.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "packet-buffering", if (p.optBoolean("hls")) 0L else 1L)
+            val ijkHeaders = collectHeaders(p)
+            val hStr = StringBuilder()
+            for ((k, v) in ijkHeaders) {
+                if (!k.equals("User-Agent", true) && !k.equals("Referer", true)) hStr.append(k).append(": ").append(v).append("\r\n")
+            }
+            if (hStr.isNotEmpty()) mp.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "headers", hStr.toString())
+            val ijkRef = ijkHeaders.entries.firstOrNull { it.key.equals("Referer", true) }?.value
+            if (!ijkRef.isNullOrBlank()) mp.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "referer", ijkRef)
+            val ijkUa = ijkHeaders.entries.firstOrNull { it.key.equals("User-Agent", true) }?.value
+            if (!ijkUa.isNullOrBlank()) mp.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "user-agent", ijkUa)
             val original = p.getString("url")
             var sourceUrl = original
             val useCache = p.optBoolean("ijkCache", false) && !p.optBoolean("hls", false) && (original.startsWith("http://") || original.startsWith("https://"))

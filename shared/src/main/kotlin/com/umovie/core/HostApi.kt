@@ -168,6 +168,18 @@ class HostApi(
                 val b = HongguoBridgeManager.global ?: throw IllegalStateException("桥接服务尚未初始化")
                 return b.clientInfoForModule().toString()
             }
+            "webRender" -> {
+                val u = args.optString(0)
+                val ro = args.optJSONObject(1) ?: JSONObject()
+                val rOpts = JSONObject()
+                    .put("url", u)
+                    .put("waitMs", ro.optLong("waitMs", 2800L).coerceIn(800L, 15000L))
+                    .put("script", ro.optString("script", ""))
+                    .put("scriptWaitMs", ro.optLong("scriptWaitMs", 1400L).coerceIn(300L, 10000L))
+                    .put("needDom", ro.optBoolean("needDom", true))
+                ro.optJSONObject("headers")?.let { rOpts.put("headers", it) }
+                return WebRenderBridge.render(rOpts).toString()
+            }
             "fetch" -> return doFetch(args.optJSONObject(0) ?: JSONObject())
             "fetchText" -> return doFetchText(args.optJSONObject(0) ?: JSONObject())
             "fetchPlaylist" -> return doFetchPlaylist(args.optJSONObject(0) ?: JSONObject())
@@ -409,7 +421,12 @@ class HostApi(
         req.optJSONArray("acceptStatus")?.let { a -> for (i in 0 until a.length()) acceptStatus.add(a.optInt(i)) }
 
         val result = try {
-            Http.request(method, url, headers, body, timeout, follow, limit)
+            if (req.optBoolean("okHttpFallback", false)) {
+                val oc = Http.ygOkHttpFetch(method, url, headers, body, timeout, limit)
+                if (oc.result != null) oc.result else return err("请求失败: ${oc.error ?: "网络连接失败"}", JSONObject().put("status", -1))
+            } else {
+                Http.request(method, url, headers, body, timeout, follow, limit)
+            }
         } catch (e: Throwable) {
             return err("请求失败: ${e.message ?: e.javaClass.simpleName}", JSONObject().put("oversized", e.message == "响应过大"))
         }

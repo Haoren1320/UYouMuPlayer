@@ -60,6 +60,46 @@
 .ph-menu-item:hover, .ph-menu-item:active { background: var(--surface2); }
 .ph-top-menu-btn { width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0; margin-right: 6px; color: var(--text); display: flex; align-items: center; justify-content: center; background: transparent; border: none; cursor: pointer; }
 .ph-top-menu-btn:active, .ph-top-menu-btn:hover { background: var(--surface3, rgba(128,128,128,.14)); }
+  .ph-view-switch { display: inline-flex; align-items: center; padding: 3px; gap: 2px; border-radius: 11px; background: var(--surface2, rgba(128,128,128,.12)); border: 1px solid var(--border, rgba(128,128,128,.18)); flex-shrink: 0; }
+  .ph-view-btn { width: 32px; height: 28px; border-radius: 8px; border: none; background: transparent; color: var(--text2, var(--muted)); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; transition: background .15s, color .15s; }
+  .ph-view-btn.on { background: var(--surface, #fff); color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  .ph-grid.view-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; width: 100%; align-items: stretch; }
+  .ph-grid.view-list { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  .ph-grid .ph-card { position: relative; overflow: hidden; margin-bottom: 0; border-radius: 20px; padding: 16px 16px 14px; border: 1px solid var(--border, rgba(128,128,128,.14)); background: var(--surface, #1b1b20); box-shadow: 0 4px 16px rgba(0,0,0,.05); transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
+  .ph-grid .ph-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: linear-gradient(90deg, var(--primary), rgba(255,160,80,.55), transparent 92%); opacity: .85; pointer-events: none; }
+  @media (hover: hover) { .ph-grid .ph-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(0,0,0,.11); border-color: var(--primary-soft, rgba(255,90,80,.35)); } }
+  .ph-badge.g0 { background: linear-gradient(135deg, #ff5347, #ff9638); box-shadow: 0 6px 14px rgba(255,83,71,.24); }
+  .ph-badge.g1 { background: linear-gradient(135deg, #4f7cff, #9b59ff); box-shadow: 0 6px 14px rgba(79,124,255,.24); }
+  .ph-badge.g2 { background: linear-gradient(135deg, #0fb89a, #2fd2b0); box-shadow: 0 6px 14px rgba(15,184,154,.24); }
+  .ph-badge.g3 { background: linear-gradient(135deg, #ec4899, #a855f7); box-shadow: 0 6px 14px rgba(236,72,153,.24); }
+  .ph-badge.g4 { background: linear-gradient(135deg, #f59e0b, #ef4444); box-shadow: 0 6px 14px rgba(245,158,11,.24); }
+  .ph-card-type-pill { font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 8px; background: var(--surface2, rgba(128,128,128,.12)); color: var(--text2, var(--muted)); flex-shrink: 0; }
+  html body #ph-grid .ph-card-desc.ph-card-desc, html body .ph-grid .ph-card-desc.ph-card-desc { display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; text-overflow: ellipsis !important; margin-top: 8px !important; padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box !important; font-size: 12.5px !important; line-height: 18px !important; height: 36px !important; max-height: 36px !important; min-height: 36px !important; word-break: break-all !important; }
+  @media (max-width: 760px) { html body #ph-grid .ph-card-desc.ph-card-desc, html body .ph-grid .ph-card-desc.ph-card-desc { font-size: 12px !important; line-height: 17px !important; height: 34px !important; max-height: 34px !important; min-height: 34px !important; } }
+  .ph-grid .ph-card-foot { margin-top: auto; }
+  .ph-grid .ph-main-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+  .ph-grid .ph-main-row .ph-btn.grow { flex: 1 1 auto; min-width: 0; }
+  .ph-grid .ph-btn.primary { background: linear-gradient(135deg, var(--primary), var(--primary2, var(--primary))); box-shadow: 0 5px 14px rgba(255,80,80,.18); border-radius: 12px; padding: 10px 14px; }
+  .ph-grid .ph-sub-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; min-height: 32px; }
+  .ph-grid .ph-local-ver { font-size: 11.5px; color: var(--text3, var(--muted)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .ph-grid .ph-sub-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .ph-grid .ph-uninstall-btn { padding: 6px 10px; border-radius: 10px; font-size: 12px; }
+  .ph-grid .ph-sub-right .ph-uninstall-btn[data-pact="uninstall"] { background: transparent; border: 1px solid var(--border, rgba(128,128,128,.18)); }
+  .ph-grid .ph-menu-btn { width: 30px; height: 30px; background: var(--surface2, rgba(128,128,128,.1)); border-radius: 10px; font-size: 16px; }
+  @media (max-width: 760px) {
+    .ph-grid.view-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .ph-grid.view-grid .ph-card { padding: 12px 11px 10px; border-radius: 16px; }
+    .ph-grid.view-grid .ph-badge { width: 36px; height: 36px; font-size: 17px; border-radius: 11px; }
+    .ph-grid.view-grid .ph-card-head { gap: 8px; }
+    .ph-grid.view-grid .ph-title { font-size: 14px; }
+
+    .ph-grid.view-grid .ph-card-type-pill { display: none; }
+    .ph-grid.view-grid .ph-main-row { flex-direction: column; gap: 6px; }
+    .ph-grid.view-grid .ph-main-row .ph-btn { width: 100%; padding: 9px 8px; font-size: 12px; }
+    .ph-grid.view-grid .ph-local-ver { font-size: 10.5px; }
+    .ph-grid.view-grid .ph-uninstall-btn span { display: none; }
+    .ph-grid.view-grid .ph-uninstall-btn { padding: 6px 8px; }
+  }
 .ph-drop-menu { position: fixed; width: 212px; background: var(--surface, #1f1f26); color: var(--text); border: 1px solid var(--border, rgba(128,128,128,.2)); border-radius: 15px; box-shadow: 0 14px 38px rgba(0,0,0,.24); padding: 7px; z-index: 16000; box-sizing: border-box; animation: phMenuIn .14s ease-out; }
 @keyframes phMenuIn { from { opacity: 0; transform: translateY(-5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .ph-drop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: none; border-radius: 10px; background: transparent; color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer; text-align: left; box-sizing: border-box; }
@@ -79,6 +119,45 @@
 .ph-modal-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
 .ph-copy-box { background: var(--surface2); border-radius: 13px; padding: 13px; font-size: 13px; color: var(--text); line-height: 1.7; word-break: break-all; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
 .ph-up-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface2); border-radius: 14px; padding: 13px; margin-bottom: 10px; }
+
+/* r50: 网格两列卡片防挤压 —— 标题独立两行、徽标独立换行、底部状态与操作分行 */
+.ph-grid.view-grid .ph-title-row { flex-wrap: nowrap !important; align-items: flex-start !important; gap: 4px !important; width: 100% !important; }
+.ph-grid.view-grid .ph-title { flex: 1 1 auto !important; min-width: 0 !important; max-width: 100% !important; white-space: normal !important; word-break: break-word !important; overflow-wrap: anywhere !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; text-overflow: clip !important; line-height: 1.35 !important; max-height: 2.7em !important; height: auto !important; }
+.ph-badges-row { display: flex !important; flex-wrap: wrap !important; align-items: center !important; gap: 4px !important; margin-top: 5px !important; min-width: 0 !important; width: 100% !important; box-sizing: border-box !important; }
+.ph-badges-row .ph-ver, .ph-badges-row .ph-tag { flex-shrink: 0 !important; white-space: nowrap !important; font-size: 10.5px !important; padding: 2px 6px !important; line-height: 1.3 !important; }
+.ph-badges-row .ph-card-type-pill { margin-left: auto !important; }
+.ph-grid.view-grid .ph-card-desc.ph-card-desc { margin-top: 8px !important; }
+.ph-grid.view-grid .ph-sub-actions { flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important; gap: 7px !important; min-height: 0 !important; }
+.ph-grid.view-grid .ph-local-ver { display: block !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; line-height: 1.4 !important; box-sizing: border-box !important; }
+.ph-grid.view-grid .ph-sub-right { display: flex !important; width: 100% !important; align-items: center !important; justify-content: flex-end !important; gap: 6px !important; box-sizing: border-box !important; }
+.ph-grid.view-grid .ph-sub-right .ph-uninstall-btn { flex: 1 1 auto !important; min-width: 0 !important; padding: 6px 8px !important; justify-content: center !important; }
+.ph-grid.view-grid .ph-sub-right .ph-menu-btn { flex: none !important; width: 32px !important; }
+
+/* r51: 插件中心网格卡片底部按钮组彻底防溢出/防重叠（高优先级抗外部主题） */
+html body #ph-grid .ph-card .ph-sub-actions { display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important; gap: 8px !important; margin-top: 10px !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+html body #ph-grid .ph-card .ph-sub-topline { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 6px !important; width: 100% !important; min-width: 0 !important; min-height: 28px !important; box-sizing: border-box !important; }
+html body #ph-grid .ph-card .ph-sub-topline .ph-local-ver { flex: 1 1 auto !important; display: block !important; min-width: 0 !important; width: auto !important; font-size: 11px !important; line-height: 1.4 !important; color: var(--text3, var(--muted)) !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+html body #ph-grid .ph-card .ph-sub-topline .ph-menu-btn, html body #ph-grid .ph-card .ph-sub-more { flex: 0 0 30px !important; width: 30px !important; min-width: 30px !important; max-width: 30px !important; height: 28px !important; min-height: 28px !important; padding: 0 !important; margin: 0 !important; border-radius: 9px !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; font-size: 16px !important; line-height: 1 !important; box-sizing: border-box !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; gap: 8px !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow .ph-card-act { display: inline-flex !important; flex: 1 1 auto !important; align-items: center !important; justify-content: center !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; height: 32px !important; min-height: 32px !important; box-sizing: border-box !important; padding: 0 6px !important; margin: 0 !important; border-radius: 10px !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; gap: 4px !important; white-space: nowrap !important; overflow: hidden !important; box-shadow: none !important; text-decoration: none !important; transform: none !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow .ph-card-act svg { width: 13px !important; height: 13px !important; min-width: 13px !important; max-width: 13px !important; min-height: 13px !important; max-height: 13px !important; flex: 0 0 13px !important; margin: 0 !important; padding: 0 !important; display: block !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow .ph-card-act span { display: inline-block !important; flex: 0 1 auto !important; min-width: 0 !important; overflow: hidden !important; text-overflow: clip !important; white-space: nowrap !important; line-height: 1 !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow .ph-card-export { color: var(--primary, #5b8cff) !important; background: var(--surface, #ffffff) !important; border: 1px solid var(--primary, #5b8cff) !important; }
+html body #ph-grid .ph-card .ph-sub-btnrow .ph-card-uninstall { color: #e5484d !important; background: rgba(229, 72, 77, 0.06) !important; border: 1px solid rgba(229, 72, 77, 0.35) !important; }
+
+@media (max-width: 760px) {
+  .ph-grid.view-grid .ph-card-head { gap: 8px !important; align-items: flex-start !important; }
+  .ph-grid.view-grid .ph-badge { width: 32px !important; height: 32px !important; font-size: 15px !important; border-radius: 10px !important; }
+  .ph-grid.view-grid .ph-title { font-size: 13.5px !important; }
+  .ph-grid.view-grid .ph-badges-row .ph-ver, .ph-grid.view-grid .ph-badges-row .ph-tag { font-size: 9.5px !important; padding: 1.5px 5px !important; }
+  .ph-grid.view-grid .ph-local-ver { font-size: 10.5px !important; }
+  .ph-grid.view-grid .ph-sub-right .ph-uninstall-btn { font-size: 11px !important; padding: 5px 6px !important; gap: 3px !important; }
+  .ph-grid.view-grid .ph-uninstall-btn span { display: inline !important; }
+}
+@media (max-width: 340px) {
+  .ph-grid.view-grid .ph-uninstall-btn span { display: none !important; }
+  .ph-grid.view-grid .ph-sub-right .ph-uninstall-btn { flex: none !important; }
+}
 
 /* 分类 / 榜单 专属接管页 */
 .phg-topbar-sub { font-size: 11px; color: var(--primary); background: var(--primary-soft); padding: 3px 9px; border-radius: 99px; font-weight: 600; }
@@ -192,6 +271,10 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
 
   function safeIcon(name) { try { return icon(name) || ""; } catch (_) { return ""; } }
 
+  function exportMiniSvg() {
+    return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;min-width:12px;max-width:12px;flex:0 0 12px;display:block;margin:0" aria-hidden="true"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
+  }
+
   function trashSmallSvg() {
     return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;min-width:12px;max-width:12px;flex:0 0 12px;display:block;margin:0" aria-hidden="true"><path d="M3 6h18M8.5 6V4h7v2M5.5 6l.9 14h11.2l.9-14M10 10.5v5.5M14 10.5v5.5"/></svg>';
   }
@@ -211,6 +294,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
     try { Events.fire("sourceRestored", { source: restored }); } catch (_) {}
   }
 
+  if (typeof window !== "undefined") window.rebuildSourcePages = rebuildSourcePages;
   function rebuildSourcePages(targetSource, isPluginActive) {
     try { window.HomeStartupSnapshot = null; } catch (_) {}
     try { window.HomeNeedsRefresh = true; } catch (_) {}
@@ -220,9 +304,21 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
     // Capture visibility BEFORE clearing cur.root (otherwise current page never re-renders!)
     var cur = Router.current;
     var curShouldRender = !!(cur && pages[cur.page] && cur.root && cur.root.isConnected && !document.body.classList.contains("player-open"));
+    function isLivePluginUiRoot(r) {
+      try {
+        if (!r || !r.querySelector) return false;
+        var fr = r.querySelector("iframe.pcu-frame");
+        if (!fr) return false;
+        var boundMid = r.__pcuMountedByModule || fr.__pcuModuleId || "";
+        return !!((r.classList && r.classList.contains("pcu-root-active")) || r.__pcuKeptHidden || boundMid);
+      } catch (_) { return false; }
+    }
     for (var i = 0; i < Router.stack.length; i++) {
       var e = Router.stack[i];
       if (!e || !pages[e.page]) continue;
+      // Preserve live plugin custom UI DOM (including its hidden kept root) so returning never reloads/jumps
+      if (isLivePluginUiRoot(e.root)) continue;
+      if (isLivePluginUiRoot(e.__pcuKeptRoot)) continue;
       if (e.root) { try { e.root.__alive = false; } catch (_) {} }
       e.root = null;
       if (e.page === "home" || e.page === "category") {
@@ -236,6 +332,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
         Object.keys(pages).forEach(function (pk) {
           var me = mainTabs[pk];
           if (!me) return;
+          if (isLivePluginUiRoot(me.root) || isLivePluginUiRoot(me.__pcuKeptRoot)) return;
           if (me.root) { try { me.root.__alive = false; } catch (_) {} me.root = null; }
           me.params = Object.assign({}, me.params || {});
           if (targetSource && pk === "home") me.params.source = targetSource; else delete me.params.source;
@@ -291,13 +388,37 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       '<div class="ph-wrap" id="ph-body">' +
         '<div id="ph-hero"></div>' +
         '<div class="ph-sec-head"><div class="ph-sec-title"><span>在线插件</span><span class="ph-tag ex" id="ph-mode-tag">专属视频源</span></div>' +
-        '<button type="button" class="ph-btn ghost sm" id="ph-refresh">刷新列表</button></div>' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+          '<div class="ph-view-switch" id="ph-view-switch" role="group" aria-label="列表显示方式">' +
+            '<button type="button" class="ph-view-btn" data-v="grid" title="网格视图（一行两个）" aria-label="网格视图"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg></button>' +
+            '<button type="button" class="ph-view-btn" data-v="list" title="列表视图（一行一个）" aria-label="列表视图"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg></button>' +
+          '</div>' +
+          '<button type="button" class="ph-btn soft sm" id="ph-export-mgr" title="导出已安装插件">导出插件</button><button type="button" class="ph-btn ghost sm" id="ph-refresh">刷新列表</button></div></div>' +
         '<div class="ph-type-tabs" id="ph-type-tabs" role="tablist" aria-label="插件分类" style="display:none"></div>' +
         '<div class="ph-grid" id="ph-grid"><div class="ph-sk"></div><div class="ph-sk"></div></div>' +
       '</div>';
 
     var listEl = root.querySelector("#ph-grid");
     var typeTabsEl = root.querySelector("#ph-type-tabs");
+    var onlineViewMode = "grid";
+    try { var savedVm = Settings.get("phOnlineViewMode"); if (savedVm === "list" || savedVm === "grid") onlineViewMode = savedVm; } catch (_) {}
+    function applyOnlineViewMode(persist) {
+      listEl.classList.remove("view-grid", "view-list");
+      listEl.classList.add(onlineViewMode === "list" ? "view-list" : "view-grid");
+      var vs = root.querySelector("#ph-view-switch");
+      if (vs) vs.querySelectorAll(".ph-view-btn").forEach(function (b) { b.classList.toggle("on", b.getAttribute("data-v") === onlineViewMode); });
+      if (persist) { try { Settings.set("phOnlineViewMode", onlineViewMode); } catch (_) {} }
+    }
+    applyOnlineViewMode(false);
+    var viewSwitchEl = root.querySelector("#ph-view-switch");
+    if (viewSwitchEl) viewSwitchEl.querySelectorAll(".ph-view-btn").forEach(function (b) {
+      b.onclick = function () {
+        var v = b.getAttribute("data-v") === "list" ? "list" : "grid";
+        if (v === onlineViewMode) return;
+        onlineViewMode = v;
+        applyOnlineViewMode(true);
+      };
+    });
     var onlineTypeFilter = "全部";
 
     if (!document.getElementById("ph-type-tab-style")) {
@@ -313,8 +434,22 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
 
     function typeListOf(data) {
       var tl = (data && Array.isArray(data.typeList) && data.typeList.length) ? data.typeList : ["漫画", "视频", "直播", "小说"];
-      var out = ["全部"];
-      tl.forEach(function (t) {
+      var extra = [];
+      (data && Array.isArray(data.plugins) ? data.plugins : []).forEach(function (p) {
+        var t = String(p && (p.type || p.bizType) || "").trim();
+        if (t && t !== "全部" && extra.indexOf(t) === -1) extra.push(t);
+      });
+      var btMap = window.__pluginBizTypes || {};
+      Object.keys(btMap).forEach(function (k) {
+        var t = String(btMap[k] || "").trim();
+        if (t && t !== "全部" && extra.indexOf(t) === -1) extra.push(t);
+      });
+      var order = ["全部", "漫画", "视频", "直播", "小说", "音乐", "听书"];
+      var out = [];
+      order.forEach(function (t) {
+        if ((tl.indexOf(t) >= 0 || extra.indexOf(t) >= 0 || t === "全部") && out.indexOf(t) === -1) out.push(t);
+      });
+      tl.concat(extra).forEach(function (t) {
         t = String(t || "").trim();
         if (t && t !== "全部" && out.indexOf(t) === -1) out.push(t);
       });
@@ -516,7 +651,9 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       var st = lastBridgeState || {};
       var dotCls = st.running ? "on" : (st.starting ? "busy" : "");
       menu.innerHTML = '<button type="button" class="ph-drop-item" role="menuitem" data-m="bridge">' +
-        '<span class="ph-dot ' + dotCls + '"></span><span>本地桥接服务</span><span class="ph-drop-arrow">›</span></button>';
+        '<span class="ph-dot ' + dotCls + '"></span><span>本地桥接服务</span><span class="ph-drop-arrow">›</span></button>' +
+        '<button type="button" class="ph-drop-item" role="menuitem" data-m="export">' +
+        '<span style="display:inline-flex;width:14px;justify-content:center">📦</span><span>导出插件</span><span class="ph-drop-arrow">›</span></button>';
       document.body.appendChild(menu);
       var mw = menu.offsetWidth || 212;
       var left = Math.max(10, Math.min(window.innerWidth - mw - 10, r.right - mw));
@@ -541,6 +678,8 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
         closeTopMenu();
         openBridgeModal();
       };
+      var expTopBtn = menu.querySelector('[data-m="export"]');
+      if (expTopBtn) expTopBtn.onclick = function (e) { e.stopPropagation(); closeTopMenu(); openExportDialog(); };
       // Fetch fresh bridge status to update menu dot live
       call("pluginCenter.bridgeState").then(function (s) {
         lastBridgeState = s;
@@ -749,6 +888,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       if (p.exclusive) tags += '<span class="ph-tag ex">优幕专属</span>';
       if (p.updateAvailable) tags += '<span class="ph-tag upd">可更新</span>';
       if (p.active) tags += '<span class="ph-tag use">使用中</span>';
+      if (p.customUi || p.uiBadge === "UI 布局") tags += '<span class="ph-tag ph-ui-layout-tag" title="该插件自带 UI 布局界面" style="background:var(--primary-dim,rgba(91,140,255,.16));color:var(--primary,#5b8cff);font-weight:700">UI 布局</span>';
 
       var bodyHtml = "";
       if (busy || st === "error") {
@@ -767,17 +907,25 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
           if (p.updateAvailable) mainRow += '<button type="button" class="ph-btn warn" data-pact="download">更新</button>';
         }
         bodyHtml = '<div class="ph-actions" style="display:block">' + '<div class="ph-main-row">' + mainRow + '</div>' +
-          '<div class="ph-sub-actions"><span class="ph-local-ver">' + (p.installed ? ('本地 v' + esc(p.localVersion || p.version || "1.0.0") + (p.updateAvailable ? ' · 有新版本 v' + esc(p.version) : (p.localOnly ? ' · 本地导入' : ''))) : '尚未安装') + '</span>' +
-          '<span class="ph-sub-right">' +
-          (p.installed ? '<button type="button" class="ph-btn ph-uninstall-btn" data-pact="uninstall" title="卸载此插件">' + trashSmallSvg() + '<span>卸载插件</span></button>' : '') +
-          '<button type="button" class="ph-menu-btn" data-pact="menu" aria-label="更多操作">⋮</button></span></div></div>';
+          '<div class="ph-sub-actions"><div class="ph-sub-topline"><span class="ph-local-ver">' + (p.installed ? ('本地 v' + esc(p.localVersion || p.version || "1.0.0") + (p.updateAvailable ? ' · 有新版' : (p.localOnly ? ' · 本地导入' : ''))) : '尚未安装') + '</span>' +
+          '<button type="button" class="ph-menu-btn ph-sub-more" data-pact="menu" aria-label="更多操作">⋮</button></div>' +
+          (p.installed ? '<div class="ph-sub-btnrow">' +
+            '<button type="button" class="ph-btn ph-card-act ph-card-export" data-pact="export" title="导出此插件 ZIP">' + exportMiniSvg() + '<span>导出</span></button>' +
+            '<button type="button" class="ph-btn ph-card-act ph-card-uninstall" data-pact="uninstall" title="卸载此插件">' + trashSmallSvg() + '<span>卸载</span></button>' +
+            '</div>' : '') +
+          '</div></div>';
       }
 
-      return '<div class="ph-card" data-card-key="' + esc(p.key) + '">' +
-        '<div class="ph-card-head"><div class="ph-badge">' + esc((p.title || "插").slice(0, 1)) + '</div>' +
-        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + titleEsc + '</span>' + (p.updateAvailable && !(p.task && (p.task.status === "downloading" || p.task.status === "installing" || p.task.status === "queued")) ? '<i class="ym-upd-dot ph-card-dot" title="有新版可更新"></i>' : '') + tags + '</div>' +
-        '<div class="ph-desc">' + esc(p.desc || "优幕专属视频源插件") + '</div></div>' +
-        '</div><div class="ph-card-foot">' + bodyHtml + '</div></div>';
+      var gIdx = 0;
+      for (var gi = 0; gi < titleEsc.length; gi++) gIdx = (gIdx + titleEsc.charCodeAt(gi) * (gi + 1)) % 5;
+      var typePill = p.type ? '<span class="ph-card-type-pill">' + esc(p.type) + '</span>' : '';
+      return '<div class="ph-card ph-card-beauty" data-card-key="' + esc(p.key) + '">' +
+        '<div class="ph-card-head"><div class="ph-badge g' + gIdx + '">' + esc((p.title || "插").slice(0, 1)) + '</div>' +
+        '<div class="ph-head-main"><div class="ph-title-row"><span class="ph-title">' + titleEsc + '</span>' + (p.updateAvailable && !(p.task && (p.task.status === "downloading" || p.task.status === "installing" || p.task.status === "queued")) ? '<i class="ym-upd-dot ph-card-dot" title="有新版可更新"></i>' : '') + '</div>' +
+        '<div class="ph-badges-row">' + tags + typePill + '</div>' +
+        '</div></div>' +
+        '<div class="ph-desc ph-card-desc" title="' + esc(p.desc || "") + '">' + esc(p.desc || "优幕专属视频源插件") + '</div>' +
+        '<div class="ph-card-foot">' + bodyHtml + '</div></div>';
     }
 
     function bindCardActions(cardEl, p) {
@@ -795,6 +943,12 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
             launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || (p.exclusive ? "hongguo" : "") }); }, p.title || "插件", needsBridge(p));
             return;
           }
+          if (act === "export") {
+            var emid = p.moduleId || (p.exclusive ? "hongguo" : "");
+            if (!emid) { toast("该插件模块 ID 无效"); return; }
+            doExportPluginIds([emid]);
+            return;
+          }
           if (act === "uninstall") {
             confirmUninstall(p);
             return;
@@ -803,6 +957,125 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
           if (act === "goHome") { try { Settings.set("cat:hongguo", ""); } catch (_) {} Router.reset("home", { category: "" }); return; }
         };
       });
+    }
+
+    /* -------------------- 插件导出（单个 / 多选 / 全部） -------------------- */
+    var exportState = { selected: {} };
+    function ensureExportStyle() {
+      if (document.getElementById("ph-export-style")) return;
+      var st = document.createElement("style");
+      st.id = "ph-export-style";
+      st.textContent = [
+        ".ph-exp-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center}",
+        ".ph-exp-summary{font-size:12.5px;color:var(--text2);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}",
+        ".ph-exp-list{max-height:46vh;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:7px;margin-bottom:12px;border:1px solid var(--line,rgba(128,128,128,.16));border-radius:14px;padding:8px;background:var(--bg,rgba(128,128,128,.04))}",
+        ".ph-exp-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:11px;background:var(--surface);border:1px solid transparent;cursor:pointer;transition:border-color .15s,background .15s;user-select:none}",
+        ".ph-exp-row.sel{border-color:var(--primary);background:var(--primary-dim,rgba(91,140,255,.1))}",
+        ".ph-exp-check{width:21px;height:21px;min-width:21px;border-radius:7px;border:2px solid var(--text3,rgba(128,128,128,.5));display:flex;align-items:center;justify-content:center;color:transparent;font-size:13px;font-weight:800;box-sizing:border-box;flex-shrink:0;transition:all .15s}",
+        ".ph-exp-row.sel .ph-exp-check{background:var(--primary);border-color:var(--primary);color:#fff}",
+        ".ph-exp-ava{width:34px;height:34px;min-width:34px;border-radius:10px;background:linear-gradient(135deg,var(--primary),var(--primary2,#8b6bff));color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:15px}",
+        ".ph-exp-name{font-size:13.5px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+        ".ph-exp-meta{font-size:11px;color:var(--text3);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+        ".ph-exp-ops{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}",
+        ".ph-exp-btn.primary{background:var(--primary);color:#fff;border-color:transparent}.ph-exp-btn.primary:disabled{opacity:.5}"
+      ].join("\n");
+      document.head.appendChild(st);
+    }
+    if (!window.__phExportEvBound) {
+      window.__phExportEvBound = true;
+      Events.on("pluginExported", function (r) {
+        if (!r || r.cancelled) return;
+        if (r.error) toast("插件导出失败：" + r.error);
+        else if (r.ok) toast(r.path ? ("插件已导出：" + r.path) : "插件 ZIP 已导出成功");
+      });
+    }
+    function doExportPluginIds(ids) {
+      var uniq = [], seen = {};
+      (ids || []).forEach(function (x) { if (x && !seen[x]) { seen[x] = true; uniq.push(String(x)); } });
+      if (!uniq.length) { toast("请先选择要导出的插件"); return false; }
+      toast("正在打包 " + uniq.length + " 个插件，请稍候…");
+      call("device.exportModules", { ids: uniq, kind: "plugin" }).catch(function (e) {
+        toast("插件导出失败：" + (e && e.message ? e.message : "当前环境不支持"));
+      });
+      return true;
+    }
+    function dedupExportable(list) {
+      var out = [], seen = {};
+      (list || []).forEach(function (p) {
+        if (!p || !p.installed) return;
+        var mid = p.moduleId || (p.exclusive ? "hongguo" : "");
+        if (!mid || seen[mid]) return;
+        seen[mid] = true;
+        out.push({ moduleId: mid, title: p.title || p.name || mid, version: (p.localVersion || p.version || "1.0.0"), type: p.type || "" });
+      });
+      return out;
+    }
+    function openExportDialog() {
+      ensureExportStyle();
+      var box = el('<div><div class="yg-exp-loading" style="padding:20px;text-align:center;color:var(--text3);font-size:13px">正在读取已安装插件…</div></div>');
+      var dsh = sheet({ title: "导出插件", body: box, center: true, wide: true, unanchored: true });
+      var selected = {};
+      var items = [];
+
+      function draw() {
+        var ids = Object.keys(selected).filter(function (k) { return selected[k]; });
+        var allSel = items.length > 0 && ids.length === items.length;
+        var html = '<div class="ph-exp-summary"><span>共 <b>' + items.length + '</b> 个已安装插件，已选 <b style="color:var(--primary)">' + ids.length + '</b> 个</span>' +
+          '<span style="font-size:11.5px;color:var(--text3)">支持直接导回插件中心</span></div>' +
+          '<div class="ph-exp-toolbar">' +
+            '<button type="button" class="ph-btn ghost sm" data-e="all">' + (allSel ? "取消全选" : "全选") + '</button>' +
+            '<button type="button" class="ph-btn ghost sm" data-e="clear">清空选择</button>' +
+            '<span style="flex:1"></span>' +
+            '<button type="button" class="ph-btn soft sm" data-e="exportAll">导出全部 (' + items.length + ')</button>' +
+            '<button type="button" class="ph-btn primary sm ph-exp-btn" data-e="exportSel"' + (ids.length ? "" : " disabled") + '>导出已选 (' + ids.length + ')</button>' +
+          '</div><div class="ph-exp-list">';
+        if (!items.length) html += '<div style="padding:24px 10px;text-align:center;color:var(--text3);font-size:13px">暂无已安装的插件可导出</div>';
+        items.forEach(function (p) {
+          var on = !!selected[p.moduleId];
+          html += '<div class="ph-exp-row' + (on ? ' sel' : '') + '" data-mid="' + esc(p.moduleId) + '" role="checkbox" aria-checked="' + on + '">' +
+            '<div class="ph-exp-check">✓</div>' +
+            '<div class="ph-exp-ava">' + esc(String(p.title || "插").slice(0, 1)) + '</div>' +
+            '<div style="flex:1;min-width:0"><div class="ph-exp-name">' + esc(p.title) + '</div><div class="ph-exp-meta">v' + esc(p.version) + (p.type ? (' · ' + esc(p.type)) : '') + ' · ' + esc(p.moduleId) + '</div></div>' +
+            '<button type="button" class="ph-btn ghost sm" data-exp-one="' + esc(p.moduleId) + '" style="color:var(--primary);flex-shrink:0">单独导出</button>' +
+            '</div>';
+        });
+        html += '</div>';
+        box.innerHTML = html;
+        box.querySelectorAll(".ph-exp-row").forEach(function (row) {
+          row.onclick = function (e) {
+            var btnOne = e.target.closest ? e.target.closest("[data-exp-one]") : null;
+            if (btnOne) { e.stopPropagation(); doExportPluginIds([btnOne.getAttribute("data-exp-one")]); return; }
+            var mid = row.getAttribute("data-mid");
+            selected[mid] = !selected[mid];
+            draw();
+          };
+        });
+        box.querySelector('[data-e="all"]').onclick = function () {
+          if (allSel) items.forEach(function (p) { selected[p.moduleId] = false; });
+          else items.forEach(function (p) { selected[p.moduleId] = true; });
+          draw();
+        };
+        box.querySelector('[data-e="clear"]').onclick = function () { selected = {}; draw(); };
+        box.querySelector('[data-e="exportAll"]').onclick = function () {
+          if (items.length && doExportPluginIds(items.map(function (p) { return p.moduleId; }))) dsh.close();
+        };
+        box.querySelector('[data-e="exportSel"]').onclick = function () {
+          var selIds = items.filter(function (p) { return selected[p.moduleId]; }).map(function (p) { return p.moduleId; });
+          if (selIds.length && doExportPluginIds(selIds)) dsh.close();
+        };
+      }
+
+      call("pluginCenter.list", { force: false }).then(function (data) {
+        if (!box.isConnected) return;
+        var arr = (data && data.plugins) || [];
+        items = dedupExportable(arr);
+        items.forEach(function (p) { selected[p.moduleId] = true; });
+        draw();
+      }).catch(function (e) {
+        if (!box.isConnected) return;
+        box.innerHTML = '<div style="padding:20px;text-align:center;color:#ef5350;font-size:13px">读取失败：' + esc(e && e.message || e) + '</div>';
+      });
+      return dsh;
     }
 
     function openCardMenu(anchor, p) {
@@ -815,6 +1088,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       if (p.installed && !p.active) item("启用并使用此插件", "", function () { launchPluginWithService(function () { return call("pluginCenter.activate", { moduleId: p.moduleId || (p.exclusive ? "hongguo" : "") }); }, p.title, needsBridge(p)); });
       if (p.installed) item(p.updateAvailable ? "下载更新 (v" + p.version + ")" : "重新下载安装", "", function () { call("pluginCenter.download", { key: p.key, activate: false }); });
       if (p.active) item("停用并恢复原视频源", "", function () { doDeactivatePlugin(null); });
+      if (p.installed) item("导出此插件（ZIP 包）", "", function () { doExportPluginIds([p.moduleId || (p.exclusive ? "hongguo" : "")]); });
       if (p.installed) item("卸载此插件", "danger", function () { confirmUninstall(p); });
       item("导入本地插件 ZIP", "", function () { importLocalZip(); });
       var sh = sheet({ body: list, menuAnchor: anchor, menuWidth: 236 });
@@ -847,6 +1121,13 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       };
     }
 
+    function enterPluginHomeFresh() {
+      var p = (window.PluginCustomUI && typeof window.PluginCustomUI.refresh === "function")
+        ? window.PluginCustomUI.refresh(true).catch(function () {}) : Promise.resolve();
+      return p.then(function () {
+        try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+      });
+    }
     function launchPluginWithService(activateFn, title, needBridge) {
       var label = title || "插件";
       // Non-bridge plugins (e.g. HaniMu) activate directly without any service modal or polling.
@@ -855,8 +1136,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
         return activateFn().then(function (res) {
           var mid = (res && typeof res === "object" && res.moduleId) || "";
           toast("已启用「" + label + "」");
-          try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
-          return { ok: true, moduleId: mid };
+          return enterPluginHomeFresh().then(function () { return { ok: true, moduleId: mid }; });
         }).catch(function (e) {
           toast("启用失败：" + (e && e.message || "未知错误"));
           throw e;
@@ -875,7 +1155,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
         sh.close();
         try { window.HomeStartupSnapshot = null; } catch (_) {}
         toast("本地服务正在后台继续启动，正在打开首页");
-        try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+        enterPluginHomeFresh();
       }
       body.querySelector('[data-a="bg"]').onclick = goHomeBg;
       var timer = 0, capTimer = 0;
@@ -894,7 +1174,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
               clearInterval(timer); clearTimeout(capTimer);
               sh.close();
               try { window.HomeStartupSnapshot = null; } catch (_) {}
-              try { Router.reset("home", { category: "" }); } catch (_) { switchMainTab("home"); }
+              enterPluginHomeFresh();
             } else if (tries > 40) {
               goHomeBg();
             }
@@ -928,6 +1208,7 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       renderTypeTabs(data);
       var all = data.plugins || [];
       var plugins = onlineTypeFilter === "全部" ? all : all.filter(matchOnlineType);
+      applyOnlineViewMode(false);
       if (!plugins.length) {
         var msg = onlineTypeFilter === "全部" ? "当前暂无在线插件" : "「" + esc(onlineTypeFilter) + "」分类下暂无插件";
         listEl.innerHTML = '<div class="ph-card" style="grid-column:1/-1;text-align:center;color:var(--text3);padding:34px 16px">' + msg + '</div>';
@@ -939,11 +1220,12 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
 
     function applyListData(data) {
       if (!alive() || !data) return;
+      var _keepY = (typeof window.__phSavedScrollY === "number" && window.__phSavedScrollY > 0) ? window.__phSavedScrollY : root.scrollTop;
       lastPageData = data; if (window.YMUpdateDots) try { YMUpdateDots.setPluginsFromList((data && data.plugins) || []); } catch (_) {}
       try {
         window.__pluginBizTypes = window.__pluginBizTypes || {};
         (data.plugins || []).forEach(function (p) {
-          if (p.moduleId && p.type && ["小说","漫画","直播","视频"].indexOf(p.type) >= 0) window.__pluginBizTypes[p.moduleId] = p.type;
+          if (p.moduleId && p.type) window.__pluginBizTypes[p.moduleId] = p.type;
         });
       } catch (_) {}
       try { renderHero(data); } catch (_) {}
@@ -951,6 +1233,11 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       renderCards(data);
       var mt = root.querySelector("#ph-mode-tag");
       if (mt) mt.textContent = data.offline ? "离线缓存" : (data.title || "在线插件");
+      if (_keepY > 0) {
+        root.scrollTop = _keepY;
+        setTimeout(function () { if (root.isConnected && _keepY > 0) root.scrollTop = _keepY; }, 60);
+        setTimeout(function () { if (root.isConnected && _keepY > 0) root.scrollTop = _keepY; }, 220);
+      }
     }
     window.__phApplyCatalogData = function (d) { try { if (alive()) applyListData(d); } catch (_) {} };
     function loadList(force) {
@@ -1161,10 +1448,58 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
 
     var backBtn = root.querySelector("#ph-back");
     if (backBtn) backBtn.style.display = "none";
+    var savedPhY = (typeof window.__phSavedScrollY === "number") ? window.__phSavedScrollY : 0;
+    function restorePhScroll(y) {
+      var target = (typeof y === "number") ? y : ((typeof window.__phSavedScrollY === "number") ? window.__phSavedScrollY : savedPhY);
+      function applyY() { try { if (target > 0) root.scrollTop = target; } catch (_) {} }
+      applyY();
+      requestAnimationFrame(applyY);
+      [40, 120, 260, 480].forEach(function (ms) { setTimeout(applyY, ms); });
+    }
+    if (!root.__phScrollTracked) {
+      root.__phScrollTracked = true;
+      root.__phUserActive = false;
+      ["wheel", "touchmove"].forEach(function (ev) { root.addEventListener(ev, function () { root.__phUserActive = true; }, { passive: true }); });
+      root.addEventListener("scroll", function () {
+        if (root.isConnected && root.__alive && root.__phUserActive) {
+          window.__phSavedScrollY = root.scrollTop;
+          root.__phLastUserY = root.scrollTop;
+          try { if (window.Router && Router.current && Router.current.page === "pluginCenter") Router.current.scroll = root.scrollTop; } catch (_) {}
+        }
+      }, { passive: true });
+      root.__suspend = function () {
+        var curY = (root.scrollTop > 0) ? root.scrollTop : (window.__phSavedScrollY || 0);
+        if (curY > 0) { window.__phSavedScrollY = curY; root.__phLastUserY = curY; }
+        if (window.Router && Router.current && Router.current.page === "pluginCenter") Router.current.scroll = curY;
+      };
+      window.__phRestoreScroll = function () {
+        var y = window.__phSavedScrollY || 0;
+        if (y > 0 && root.isConnected) {
+          root.scrollTop = y;
+          setTimeout(function () { if (root.isConnected && !root.__phUserActive) root.scrollTop = y; }, 90);
+        }
+      };
+    }
     root.__resume = function () {
       if (!alive()) return;
-      if (Date.now() - (root.__lastForceAt || 0) > 60000) { root.__lastForceAt = Date.now(); loadList(true); }
-      else loadList(false);
+      root.__phUserActive = false;
+      var targetKeep = root.scrollTop > 0 ? root.scrollTop : (window.__phSavedScrollY || root.scrollTop || 0);
+      if (targetKeep > 0) {
+        window.__phSavedScrollY = targetKeep;
+        function applySavedPh() { try { root.scrollTop = targetKeep; } catch (_) {} }
+        applySavedPh();
+        requestAnimationFrame(applySavedPh);
+        setTimeout(applySavedPh, 60);
+        setTimeout(applySavedPh, 180);
+      }
+      var hasCards = listEl && listEl.querySelector && listEl.querySelectorAll(".ph-card, .ph-item, [data-plugin-key], .ph-grid > *:not(.ph-sk)").length > 0;
+      if (!hasCards) {
+        loadList(false).then(function () { window.__phRestoreScroll && window.__phRestoreScroll(); });
+      } else if (Date.now() - (root.__lastForceAt || 0) > 300000) {
+        // Silent refresh without skeleton or scroll jump after 5 minutes idle
+        loadList(false).then(function () { window.__phRestoreScroll && window.__phRestoreScroll(); });
+      }
+      window.__phRestoreScroll && window.__phRestoreScroll();
     };
     root.querySelector("#ph-import").onclick = importLocalZip;
     root.querySelector("#ph-refresh").onclick = function () { reload(true); };
@@ -1214,10 +1549,12 @@ body .category-page.phg-page .phg-sk-chip.sk { flex: 0 0 68px !important; width:
       if (alive()) loadList(false);
     });
 
-    window.__phReloadList = function (force) { if (alive()) return loadList(force); return Promise.resolve(); };
+    window.__phReloadList = function (force) { if (alive()) return loadList(force).then(function () { if (window.__phRestoreScroll) window.__phRestoreScroll(); }); return Promise.resolve(); };
     if (bridgeEl) bridgeEl.style.display = "none";
     var topMenuBtn = root.querySelector("#ph-top-menu");
     if (topMenuBtn) topMenuBtn.onclick = function (e) { e.stopPropagation(); openTopMenu(); };
+    var expMgrBtn = root.querySelector("#ph-export-mgr");
+    if (expMgrBtn) expMgrBtn.onclick = function (e) { e.stopPropagation(); openExportDialog(); };
     // Always fetch fresh JSON catalog from remote link on entering plugin center (non-destructive background refresh).
     if (window.__phBootCatalog && window.__phBootCatalog.data) applyListData(window.__phBootCatalog.data);
     root.__lastForceAt = Date.now();

@@ -13,7 +13,6 @@ import org.mozilla.javascript.Undefined
 import org.mozilla.javascript.Wrapper
 import java.io.File
 import java.net.URLDecoder
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -256,11 +255,11 @@ class TvboxJsEngine {
             override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>?): Any? {
                 val s = Context.toString(args?.getOrNull(0) ?: "").trim()
                 return try {
-                    String(Base64.getDecoder().decode(s), Charsets.ISO_8859_1)
+                    String(Compat.b64Decode(s), Charsets.ISO_8859_1)
                 } catch (e: Exception) {
                     val clean = s.replace(Regex("[^A-Za-z0-9+/=]"), "")
                     val padded = clean + "=".repeat((4 - clean.length % 4) % 4)
-                    runCatching { String(Base64.getDecoder().decode(padded), Charsets.ISO_8859_1) }.getOrDefault("")
+                    runCatching { String(Compat.b64Decode(padded), Charsets.ISO_8859_1) }.getOrDefault("")
                 }
             }
             override fun getFunctionName(): String = "atob"
@@ -268,7 +267,7 @@ class TvboxJsEngine {
         put("btoa", object : BaseFunction() {
             override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>?): Any? {
                 val s = Context.toString(args?.getOrNull(0) ?: "")
-                return Base64.getEncoder().encodeToString(s.toByteArray(Charsets.ISO_8859_1))
+                return Compat.b64Encode(s.toByteArray(Charsets.ISO_8859_1))
             }
             override fun getFunctionName(): String = "btoa"
         })

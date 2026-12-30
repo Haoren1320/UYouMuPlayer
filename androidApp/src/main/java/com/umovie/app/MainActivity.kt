@@ -18,6 +18,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
 import android.webkit.ConsoleMessage
+import android.webkit.ValueCallback
 import android.webkit.WebResourceResponse
 import android.view.View
 import android.view.KeyEvent
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
     private var webView: WebView? = null
     private var contentFrame: FrameLayout? = null
     private var immersivePlayback = false
+    private var orientationBeforePlayer = -1
     private var playerEdgeToEdge = false
     private var activityForeground = false
     private var themeBackground = 0xFF0E1013.toInt()
@@ -122,6 +124,17 @@ class MainActivity : ComponentActivity() {
                     if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
                         startupLog("JS ${message.lineNumber()}: ${message.message()}")
                     return true
+                }
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                    webFileCallback?.onReceiveValue(null)
+                    webFileCallback = callback
+                    return try {
+                        val intent = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        webFileChooserLauncher.launch(intent)
+                        true
+                    } catch (e: Throwable) {
+                        webFileCallback = null; callback.onReceiveValue(null); false
+                    }
                 }
             }
             webViewClient = object : WebViewClient() {
@@ -334,6 +347,52 @@ class MainActivity : ComponentActivity() {
                 }
                 emit("filePicked",JSONObject().put("files",files).toString())
             } catch(e:Throwable){emit("filePicked",JSONObject().put("cancelled",true).put("error",e.message?:"读取失败").toString())}
+        }
+    }
+
+    private var webFileCallback: ValueCallback<Array<Uri>>? = null
+    private val webFileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val cb = webFileCallback; webFileCallback = null
+        if (cb != null) {
+            val d = res.data
+            val list = mutableListOf<Uri>()
+            if (res.resultCode == RESULT_OK && d != null) {
+                d.clipData?.let { cd -> for (i in 0 until cd.itemCount) list.add(cd.getItemAt(i).uri) }
+                if (list.isEmpty()) d.data?.let { list.add(it) }
+            }
+            cb.onReceiveValue(if (list.isNotEmpty()) list.toTypedArray() else null)
+        }
+    }
+
+    private var ygFilesPickRequestId: Int? = null
+    private val ygFilesPickerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val req = ygFilesPickRequestId; ygFilesPickRequestId = null
+        if (req != null) {
+            val d = res.data
+            val uris = linkedSetOf<Uri>()
+            if (res.resultCode == RESULT_OK && d != null) {
+                d.clipData?.let { cd -> for (i in 0 until cd.itemCount) uris.add(cd.getItemAt(i).uri) }
+                if (uris.isEmpty()) d.data?.let { uris.add(it) }
+            }
+            if (uris.isEmpty()) {
+                resolve(req, JSONObject().put("cancelled", true).put("files", org.json.JSONArray()).toString())
+            } else scope.launch {
+                try {
+                    val arr = org.json.JSONArray()
+                    for (u in uris.take(20)) {
+                        try {
+                            val bytes = moduleBytes(u, 12 * 1024 * 1024)
+                            val mime = contentResolver.getType(u) ?: if (u.lastPathSegment.orEmpty().matches(Regex(".*\\.(jpg|jpeg|png|webp|gif)", RegexOption.IGNORE_CASE))) "image/jpeg" else "application/octet-stream"
+                            arr.put(JSONObject().put("name", queryName(u)).put("mime", mime).put("size", bytes.size).put("base64", Base64.getEncoder().encodeToString(bytes)))
+                        } catch (fe: Throwable) {
+                            Log.w("YuanGou", "skip unreadable file: " + fe.message)
+                        }
+                    }
+                    resolve(req, JSONObject().put("files", arr).put("cancelled", arr.length() == 0).toString())
+                } catch (e: Throwable) {
+                    resolve(req, JSONObject().put("error", e.message ?: "读取文件失败").put("cancelled", false).toString())
+                }
+            }
         }
     }
 
@@ -1106,11 +1165,41 @@ class MainActivity : ComponentActivity() {
             }
             "device.orientation" -> {
                 val mode = p.optString("mode", "auto")
-                runOnUiThread {
-                    requestedOrientation = when (mode) {
-                        "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                synchronized(this) {
+                    runOnUiThread {
+                        val cfgOrient = resources.configuration.orientation
+                        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+                        val landscapeConst = android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                        val portraitConst = android.content.res.Configuration.ORIENTATION_PORTRAIT
+                        when (mode) {
+                            "landscape" -> {
+                                if (orientationBeforePlayer == -1) {
+                                    orientationBeforePlayer = if (cfgOrient == landscapeConst) landscapeConst else portraitConst
+                                }
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                            }
+                            "portrait" -> {
+                                if (!immersivePlayback && orientationBeforePlayer == -1) orientationBeforePlayer = portraitConst
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                            }
+                            "restore" -> {
+                                val restoreMode = when {
+                                    isTablet -> {
+                                        val wantLand = if (orientationBeforePlayer != -1) orientationBeforePlayer == landscapeConst
+                                            else (cfgOrient == landscapeConst)
+                                        if (wantLand) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                    }
+                                    orientationBeforePlayer == landscapeConst -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                }
+                                requestedOrientation = restoreMode
+                                orientationBeforePlayer = -1
+                            }
+                            else -> {
+                                orientationBeforePlayer = -1
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                        }
                     }
                 }
                 ok(id, true)
@@ -1196,7 +1285,13 @@ class MainActivity : ComponentActivity() {
                 }catch(e:Throwable){pendingModuleZip=null;emit("themeExported",JSONObject().put("error",e.message?:"导出失败").toString())} }
             }
             "device.exportModules" -> {
-                ok(id,true);scope.launch { try { val a=p.getJSONArray("ids");val ids=(0 until a.length()).map{a.getString(it)};val bundle=core.modules.exportBundle(ids);val bytes=bundle.bytes;runOnUiThread{if(pendingModuleZip!=null){emit("moduleExported",JSONObject().put("error","已有导出窗口").toString());return@runOnUiThread};try{pendingModuleZip=bytes;moduleExportEvent="moduleExported";moduleSavePicker.launch(bundle.fileName)}catch(e:Throwable){pendingModuleZip=null;emit("moduleExported",JSONObject().put("error",e.message?:"导出失败").toString())}} }catch(e:Throwable){emit("moduleExported",JSONObject().put("error",e.message?:"导出失败").toString())} }
+                val isPlugin = p.optString("kind", "") == "plugin"
+                val evName = if (isPlugin) "pluginExported" else "moduleExported"
+                ok(id,true);scope.launch { try {
+                    val a=p.getJSONArray("ids");val ids=(0 until a.length()).map{a.getString(it)}
+                    val bundle=if(isPlugin)core.modules.exportPluginZip(ids)else core.modules.exportBundle(ids);val bytes=bundle.bytes
+                    runOnUiThread{if(pendingModuleZip!=null){emit(evName,JSONObject().put("error","已有导出窗口").toString());return@runOnUiThread};try{pendingModuleZip=bytes;moduleExportEvent=evName;moduleSavePicker.launch(bundle.fileName)}catch(e:Throwable){pendingModuleZip=null;moduleExportEvent="moduleExported";emit(evName,JSONObject().put("error",e.message?:"导出失败").toString())}}
+                }catch(e:Throwable){emit(evName,JSONObject().put("error",e.message?:"导出失败").toString())} }
             }
             "device.selectModuleFolders" -> runOnUiThread {
                 val pending = pendingFolderSelection
@@ -1225,6 +1320,18 @@ class MainActivity : ComponentActivity() {
                         if(method.endsWith("Folders"))moduleFolderPicker.launch(null) else moduleZipPicker.launch(arrayOf("application/zip","application/x-zip-compressed","application/octet-stream"))
                         ok(id,true)
                     } catch(e:Throwable){sourcePickerPending=false;resolve(id,JSONObject().put("ok",false).put("error",e.message?:"选择失败").toString())}
+                }
+            }
+            "device.pickYgFiles" -> runOnUiThread {
+                if (ygFilesPickRequestId != null) { resolve(id, JSONObject().put("ok", false).put("busy", true).put("error", "已有文件选择窗口未关闭").toString()); return@runOnUiThread }
+                ygFilesPickRequestId = id
+                try {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    ygFilesPickerLauncher.launch(intent)
+                } catch (e: Throwable) {
+                    ygFilesPickRequestId = null
+                    resolve(id, JSONObject().put("ok", false).put("error", e.message ?: "无法打开系统文件选择器").toString())
                 }
             }
             "device.pickFile" -> {

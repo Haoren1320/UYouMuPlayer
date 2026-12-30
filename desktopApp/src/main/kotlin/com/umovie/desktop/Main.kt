@@ -800,6 +800,16 @@ fun main(args: Array<String>) {
     }, "instance-lock-log"))
     Runtime.getRuntime().addShutdownHook(Thread({ journal.log("JVM shutdown hook; explicit=${journal.isStopping}") }, "lifecycle-log"))
     val core = Core(dataDir, "windows")
+        runCatching {
+            com.umovie.core.Http.physicalDirectProvider = object : com.umovie.core.Http.PhysicalDirectProvider {
+                override fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, timeoutMs: Long, followRedirects: Boolean, maxBodyBytes: Long): com.umovie.core.HttpResult {
+                    val r = DirectIfHttp.request(method, url, headers, body, timeoutMs, followRedirects, maxBodyBytes)
+                    return com.umovie.core.HttpResult(r.status, r.body, r.headers, r.finalUrl)
+                }
+                override fun isPreferDirect(host: String): Boolean = DirectIfHttp.isPreferDirect(host)
+                override fun markPreferDirect(host: String) { DirectIfHttp.markPreferDirect(host) }
+            }
+        }
     core.proxy.uiReader = { name -> object {}.javaClass.getResourceAsStream("/$name")?.use { it.readBytes() } }
     core.webSniffer = { url, headers, timeoutMs -> com.umovie.core.WebSniff.sniffWithChromium(File(dataDir, "sniff-profiles"), url, headers, timeoutMs) }
     core.tvboxEngine.context = android.app.Application()

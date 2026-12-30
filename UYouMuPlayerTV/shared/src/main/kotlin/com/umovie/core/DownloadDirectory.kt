@@ -1,8 +1,6 @@
 package com.umovie.core
 
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /** Filesystem operations for a user-selected download destination. */
 internal object DownloadDirectory {
@@ -10,8 +8,8 @@ internal object DownloadDirectory {
         val dir = selected.canonicalFile
         require(dir.isDirectory) { "请选择存在的文件夹" }
         // Probe actual write access; canWrite alone is not reliable on Windows ACLs.
-        val probe = Files.createTempFile(dir.toPath(), ".youmu-write-", ".tmp")
-        Files.delete(probe)
+        val probe = Compat.createTempFile(dir, ".youmu-write-", ".tmp")
+        probe.delete()
         return dir
     }
 
@@ -21,17 +19,17 @@ internal object DownloadDirectory {
         // An atomic move is cheap on the same volume. Across volumes copy into a
         // private staging directory, then publish by rename on the destination volume.
         try {
-            Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            Compat.atomicMove(source, target)
             return
         } catch (_: java.io.IOException) { /* cross-volume / unsupported atomic move */ }
-        val stage = Files.createTempDirectory(target.parentFile.toPath(), ".youmu-receive-").toFile()
+        val stage = Compat.createTempDir(target.parentFile, ".youmu-receive-")
         try {
             val files = source.listFiles() ?: error("无法读取接收文件")
             for (file in files) {
                 require(file.isFile) { "无效接收文件" }
-                Files.copy(file.toPath(), File(stage, file.name).toPath())
+                file.copyTo(File(stage, file.name), overwrite = true)
             }
-            Files.move(stage.toPath(), target.toPath())
+            Compat.moveFile(stage, target)
         } finally { stage.deleteRecursively() }
     }
 }

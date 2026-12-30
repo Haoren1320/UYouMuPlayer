@@ -8,7 +8,6 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
@@ -40,9 +39,9 @@ internal class HgCrypto {
         try{return infos.map{hmac(prk,it.toByteArray(Charsets.UTF_8)+byteArrayOf(1))}}finally{shared.fill(0);prk.fill(0)}
     }
     companion object {
-        fun decode(s:String):ByteArray {require(s.length<=3*1024*1024){"Base64 输入超限"};return runCatching{Base64.getDecoder().decode(s)}.getOrElse{Base64.getUrlDecoder().decode(s)}}
-        fun b64(b:ByteArray)=Base64.getEncoder().encodeToString(b)
-        fun url(b:ByteArray)=Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+        fun decode(s:String):ByteArray {require(s.length<=3*1024*1024){"Base64 输入超限"};return runCatching{Compat.b64Decode(s)}.getOrElse{Compat.b64UrlDecode(s)}}
+        fun b64(b:ByteArray)=Compat.b64Encode(b)
+        fun url(b:ByteArray)=Compat.b64UrlEncode(b)
         fun hmac(key:ByteArray,data:ByteArray):ByteArray {require(key.size<=4096&&data.size<=2*1024*1024){"HMAC 输入超限"};val mac=Mac.getInstance("HmacSHA256");mac.init(SecretKeySpec(if(key.isEmpty())byteArrayOf(0)else key,"HmacSHA256"));return mac.doFinal(data)}
         fun gcm(encrypt:Boolean,key:ByteArray,nonce:ByteArray,data:ByteArray,aad:ByteArray):ByteArray {
             require(key.size==32&&nonce.size==12&&data.size<=2*1024*1024&&aad.size<=65536){"AES-GCM 参数无效"}

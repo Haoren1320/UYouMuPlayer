@@ -312,6 +312,7 @@
           '<div class="cr-ctrl-row2">' +
             '<button type="button" class="cr-ctrl-btn" id="cr-btn-toc">' + SVG.toc + '<span>目录</span></button>' +
             '<button type="button" class="cr-ctrl-btn" id="cr-btn-line">' + SVG.line + '<span>换线路</span></button>' +
+            '<button type="button" class="cr-ctrl-btn" id="cr-btn-cache">' + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>' + '<span>缓存</span></button>' +
             '<button type="button" class="cr-ctrl-btn" id="cr-btn-set">' + SVG.set + '<span>设置</span></button>' +
           '</div>' +
         '</div>' +
@@ -424,7 +425,7 @@
       }
       q("#cr-scroll").style.display = s.settings.mode === "vertical" ? "" : "none";
       q("#cr-pager").style.display = s.settings.mode === "vertical" ? "none" : "";
-      var cbtn = q("#cr-btn-cache"); if (cbtn && s.fromDownloads) cbtn.style.display = "none";
+      var cbtn = q("#cr-btn-cache"); if (s.fromDownloads) { root.classList.add("cr-r30-from-dl"); if (cbtn) cbtn.style.display = "none"; }
       saveSettings(s.settings);
     }
     function syncUiClasses() {
@@ -555,6 +556,7 @@
     }
 
     function candidateUrls(u, ref) {
+      if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//i.test(String(u || ""))) return [u];
       var line = s.line % 3;
       function proxy(uu, rr, noR) {
         try {
@@ -586,9 +588,9 @@
       if (cached && cached.images && cached.images.length) return Promise.resolve(cached);
       if (s.chInflight[cacheKey]) return s.chInflight[cacheKey];
       var embedded = ch.images || ch.pics || ch.pageImages;
-      var promise;
+      var netPromise;
       if (Array.isArray(embedded) && embedded.length) {
-        promise = Promise.resolve({ images: embedded, referer: ch.referer || s.referer });
+        netPromise = Promise.resolve({ images: embedded, referer: ch.referer || s.referer });
       } else {
         function fetchPagesOnce() {
           return Promise.race([
@@ -603,14 +605,22 @@
             });
           });
         }
-        promise = fetchPagesOnce().then(function (res) {
+        netPromise = fetchPagesOnce().then(function (res) {
           var imgs = (res && (res.images || res.pics || res.pagesList)) || [];
           if (typeof imgs === "number") imgs = [];
           if (!Array.isArray(imgs) || !imgs.length) throw new Error((res && res.error) || "未获取到本话图片");
           return { images: imgs.map(function (u) { return String(u || ""); }).filter(Boolean), referer: (res && res.referer) || s.referer || "", title: (res && res.title) || ch.title || ch.name || "" };
         });
       }
-      var p = promise.then(function (out) {
+      var offlineP = (window.CacheHub ? CacheHub.list().then(function (all) {
+        var t = CacheHub.matchForChapter(all, ch, "comic", s.source);
+        if (t && t.status === "completed") return call("mcache.comicPages", { id: t.id }).then(function (r) {
+          if (r && Array.isArray(r.images) && r.images.length) return { images: r.images, referer: "", title: ch.title || ch.name || "", offline: true };
+          return null;
+        }).catch(function () { return null; });
+        return null;
+      }).catch(function () { return null; }) : Promise.resolve(null));
+      var p = offlineP.then(function (off) { return off || netPromise; }).then(function (out) {
         delete s.chInflight[cacheKey];
         s.chCache.set(cacheKey, out);
         if (s.chCache.size > 10) s.chCache.delete(s.chCache.keys().next().value);
@@ -1516,6 +1526,11 @@
     q("#cr-next").onclick = function (e) { e.stopPropagation(); if (s.index < s.chapters.length - 1) loadChapter(s.index + 1, 0); else toast("已经是最后一话了"); };
     q("#cr-btn-toc").onclick = function (e) { e.stopPropagation(); openPanel("toc"); };
     q("#cr-btn-set").onclick = function (e) { e.stopPropagation(); openPanel("settings"); };
+    q("#cr-btn-cache").onclick = function (e) {
+      if (e) e.stopPropagation();
+      if (window.CacheHub) CacheHub.openSheet({ mediaType: "comic", source: s.source, drama: s.drama, chapters: s.chapters, index: s.index, images: s.images, referer: s.referer });
+      else if (window.toast) toast("缓存模块尚未就绪");
+    };
     q("#cr-btn-line").onclick = function (e) {
       e.stopPropagation();
       s.line = (s.line + 1) % LINES.length;

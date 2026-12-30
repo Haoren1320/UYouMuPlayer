@@ -86,7 +86,7 @@
     Overlays.push(close);
 
     function onResize() {
-      if (!closed) { mask.style.zIndex = String(nextZ(root) - 2); panel.style.zIndex = mask.style.zIndex + 1; }
+      if (!closed) { var mz = nextZ(root) - 2; mask.style.zIndex = String(mz); panel.style.zIndex = String(mz + 1); }
     }
     window.addEventListener("resize", onResize);
 

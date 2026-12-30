@@ -34,3 +34,13 @@ Thumbs.db
 desktopApp/runtime/
 macOSApp/BackendBundle/
 macOSApp/BackendBundle*/
+
+# Local workspace / scratch ignores
+.tmp-verify/
+.tmp_*
+UYouMuPlayerTV.zip
+hs_err_pid*.log
+*.bak*
+
+**/hongguo-bridge/cache/
+

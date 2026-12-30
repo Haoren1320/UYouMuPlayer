@@ -79,8 +79,8 @@ class ModuleRuntime(private val store: Store, private val modules: ModuleStore) 
         }
     }
 
-    fun call(moduleId: String, fn: String, args: JSONArray, knownIds: Set<String> = emptySet()): String {
-        require(modules.isEnabled(moduleId)) { "模块未安装或已停用: $moduleId" }
+    fun call(moduleId: String, fn: String, args: JSONArray, knownIds: Set<String> = emptySet(), allowDisabled: Boolean = false): String {
+        if (!allowDisabled) require(modules.isEnabled(moduleId)) { "模块未安装或已停用: $moduleId" }
         val files = modules.readModule(moduleId) ?: throw IllegalArgumentException("模块未安装或缺少规则: $moduleId")
         val manifest = files.manifest
         val needsHgBridge = moduleId == "hongguo" || manifest.optString("bridgeManaged") == "hongguo" ||
@@ -167,8 +167,8 @@ class ModuleRuntime(private val store: Store, private val modules: ModuleStore) 
         }
     }
 
-    fun callResult(moduleId: String, fn: String, args: JSONArray, knownIds: Set<String> = emptySet()): Any? {
-        val text = call(moduleId, fn, args, knownIds)
+    fun callResult(moduleId: String, fn: String, args: JSONArray, knownIds: Set<String> = emptySet(), allowDisabled: Boolean = false): Any? {
+        val text = call(moduleId, fn, args, knownIds, allowDisabled)
         if (text == "null" || text.isBlank()) return null
         return when {
             text.trimStart().startsWith("{") -> JSONObject(text).let { if(fn=="resolveMedia") LoopbackMedia.normalize(it) else it }

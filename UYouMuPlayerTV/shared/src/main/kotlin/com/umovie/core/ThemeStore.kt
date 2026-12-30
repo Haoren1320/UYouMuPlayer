@@ -196,14 +196,7 @@ class ThemeStore(private val store: Store) {
     }
 
     private fun replaceFile(tmp: File, target: File) {
-        try {
-            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: Throwable) {
-            target.delete()
-            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }
+        Compat.atomicMove(tmp, target)
     }
 
     /** Build a complete theme ZIP from raw CSS (supports __THEME_ID__ placeholder). Returns (bytes, id). */

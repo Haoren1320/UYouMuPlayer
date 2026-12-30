@@ -11,17 +11,17 @@ val keystoreProps = Properties().apply {
 }
 
 android {
-    namespace = "com.umovie.app"
+    namespace = "app.uaoan.umovie"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.umovie.app"
+        applicationId = "app.uaoan.umovie"
         minSdk = 26
         targetSdk = 35
-        versionCode = 34
+        versionCode = 43
         // Both Android ABIs published by the dependency server; never package a Windows PE.
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
-        versionName = "1.1.1"
+        versionName = "1.1.2"
     }
 
     compileOptions {
@@ -48,13 +48,13 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
-            }
+        create("uaoanJks") {
+            storeFile = rootProject.file("app.jks")
+            storePassword = "123456"
+            keyAlias = "app"
+            keyPassword = "123456"
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
@@ -63,9 +63,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (keystorePropsFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
+            signingConfig = signingConfigs.getByName("uaoanJks")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("uaoanJks")
         }
     }
 }
@@ -89,6 +90,8 @@ dependencies {
     implementation("com.umeng.umsdk:common:10.0.2")
     implementation("com.umeng.umsdk:asms:1.8.7.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // ZXing Android Embedded: lightweight pure-Java QR/barcode camera scanner (<200 KB AAR, no native .so).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
 
 

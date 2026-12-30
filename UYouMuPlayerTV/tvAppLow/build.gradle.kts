@@ -18,8 +18,8 @@ android {
         applicationId = "com.umovie.tv"
         minSdk = 14
         targetSdk = 28
-        versionCode = 6
-        versionName = "1.1.0"
+        versionCode = 43
+        versionName = "1.1.2"
         multiDexEnabled = true
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
     }
@@ -54,6 +54,8 @@ android {
                 storePassword = keystoreProps.getProperty("storePassword")
                 keyAlias = keystoreProps.getProperty("keyAlias")
                 keyPassword = keystoreProps.getProperty("keyPassword")
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }

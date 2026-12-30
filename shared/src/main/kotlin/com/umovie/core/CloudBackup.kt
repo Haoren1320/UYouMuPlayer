@@ -3,13 +3,32 @@ package com.umovie.core
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /** 优幕云备份：使用蓝奏云保存视频源、直播源、历史与收藏，并在需要时覆盖恢复。 */
 class CloudBackup(private val store: Store, private val modules: ModuleStore, private val live: LiveSourceData) {
+    var pluginCenter: PluginCenterManager? = null
+    var onProgress: ((JSONObject) -> Unit)? = null
+    private val progLock = Any()
+    private var lastProgMs = 0L
+
+    private fun reportProgress(phase: String, percent: Int, done: Long, total: Long, startMs: Long, msg: String, force: Boolean = false) {
+        val nowMs = System.currentTimeMillis()
+        if (!force && nowMs - lastProgMs < 120L) return
+        synchronized(progLock) {
+            if (!force && nowMs - lastProgMs < 120L) return
+            lastProgMs = nowMs
+        }
+        val elapsedSec = ((nowMs - startMs).coerceAtLeast(50L)) / 1000.0
+        val speed = if (phase == "pack" || phase == "restore" || phase == "done") 0L else (done / elapsedSec).toLong()
+        val p = JSONObject()
+            .put("phase", phase).put("op", if (phase == "download" || phase == "restore" || msg.contains("恢复")) "restore" else "backup").put("percent", percent.coerceIn(0, 100))
+            .put("doneBytes", done).put("totalBytes", total)
+            .put("speedBps", speed).put("message", msg).put("ts", nowMs)
+        runCatching { onProgress?.invoke(p) }
+    }
     companion object {
         const val FOLDER_NAME = "优幕云备份"
         const val FILE_NAME = "优幕云备份.zip"
@@ -17,7 +36,7 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
         const val BACKUP_ENTRY = "优幕云备份.json"
         const val FORMAT = "youmu-cloud-backup"
         const val SCHEMA = 1
-        const val MAX_BACKUP = 64 * 1024 * 1024
+        const val MAX_BACKUP = 256 * 1024 * 1024
     }
     private val client = LanzouClient(store.file("lanzou-session.json"))
     private val metaFile = store.file("cloud-backup-meta.json")
@@ -73,7 +92,7 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
                     val n = zip.read(buf)
                     if (n <= 0) break
                     total += n
-                    require(total <= MAX_BACKUP) { "云端备份解压后超过 64MB" }
+                    require(total <= MAX_BACKUP) { "云端备份解压后超过 256MB" }
                     out.write(buf, 0, n)
                 }
                 val data = out.toByteArray()
@@ -88,7 +107,9 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
         val liveOn = selected.optBoolean("liveSources", false)
         val hist = selected.optBoolean("history", false)
         val fav = selected.optBoolean("favorites", false)
-        require(src || liveOn || hist || fav) { "请至少选择一项要备份的内容" }
+        val pluginsOn = selected.optBoolean("plugins", false)
+        val aiOn = selected.optBoolean("aiConfigs", false)
+        require(src || liveOn || hist || fav || pluginsOn || aiOn) { "请至少选择一项要备份的内容" }
         val baseParts = base?.optJSONObject("parts")
         val keepSources = src || (base != null && (baseParts?.optBoolean("sources", false) == true || base.has("modulesBase64") || base.has("tvbox")))
         val keepLive = liveOn || (base != null && (baseParts?.optBoolean("liveSources", false) == true || base.optJSONObject("liveSources") != null))
@@ -97,6 +118,8 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
         if (liveOn || keepLive) parts.put("liveSources", true)
         if (hist) parts.put("history", true)
         if (fav) parts.put("favorites", true)
+        if (pluginsOn) parts.put("plugins", true)
+        if (aiOn) parts.put("aiConfigs", true)
 
         val payload = JSONObject().put("format", FORMAT).put("schema", SCHEMA).put("exportedAt", System.currentTimeMillis())
             .put("appVersion", AppTransfer.VERSION).put("parts", parts)
@@ -112,8 +135,8 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
             if (ids.isNotEmpty()) {
                 val useIds = if (ids.size > 500) ids.take(500) else ids
                 val zip = modules.exportZip(useIds)
-                require(zip.size <= 32 * 1024 * 1024) { "视频源数据超过备份大小限制" }
-                payload.put("modulesBase64", Base64.getEncoder().encodeToString(zip)).put("modulesCount", useIds.size)
+                require(zip.size <= 64 * 1024 * 1024) { "视频源数据超过备份大小限制" }
+                payload.put("modulesBase64", Compat.b64Encode(zip)).put("modulesCount", useIds.size)
                 summary.put("modules", useIds.size)
             } else summary.put("modules", 0)
             val tv = store.settings().optJSONObject("tvboxV1")
@@ -166,13 +189,44 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
             if (baseParts?.optBoolean("history", false) == true) parts.put("history", true)
             if (baseParts?.optBoolean("favorites", false) == true) parts.put("favorites", true)
         }
+        if (pluginsOn) {
+            reportProgress("pack", 10, 0, 0, System.currentTimeMillis(), "正在打包插件中心本地添加的插件…", true)
+            val arr = JSONArray()
+            val pc = pluginCenter
+            val ids = pc?.localPluginIds() ?: emptyList()
+            var totalBytes = 0L
+            for (mid in ids) {
+                val dir = PluginUiSupport.moduleDir(store, mid) ?: continue
+                val zipB = PluginUiSupport.zipModuleDir(dir)
+                totalBytes += zipB.size
+                if (totalBytes > 160L * 1024 * 1024) break
+                val title = modules.manifest(mid)?.optString("title") ?: mid
+                arr.put(JSONObject().put("moduleId", mid).put("name", title).put("fileName", title + ".zip")
+                    .put("zipBase64", Compat.b64Encode(zipB)).put("bizType", pc?.bizTypeForModule(mid) ?: ""))
+            }
+            payload.put("localPlugins", arr)
+            summary.put("localPlugins", arr.length())
+            reportProgress("pack", 16, 0, 0, System.currentTimeMillis(), "已打包 " + arr.length() + " 个本地插件", true)
+        }
+        if (aiOn) {
+            val ai = JSONObject()
+            val stAll = store.settings()
+            for (k in listOf("ygAiConfigsV2", "ygAiProfilesV1", "ygAiLastProvider")) {
+                if (stAll.has(k)) ai.put(k, stAll.opt(k))
+            }
+            payload.put("aiConfigs", ai)
+            summary.put("aiConfigs", ai.optJSONObject("ygAiConfigsV2")?.optJSONArray("items")?.length() ?: 0)
+        }
+        reportProgress("pack", 20, 0, 0, System.currentTimeMillis(), "本地数据整理完成，准备连接蓝奏云…", true)
         return Captured(payload, parts, summary)
     }
 
     private fun uploadPayload(c: Captured, now: Long, overwrite: Boolean = true): JSONObject {
+        val packStart = System.currentTimeMillis()
+        reportProgress("pack", 20, 0, 0, packStart, "正在压缩备份 ZIP 包…", true)
         val jsonBytes = c.payload.toString().toByteArray(Charsets.UTF_8)
         val bytes = zipBackup(jsonBytes)
-        require(bytes.size <= MAX_BACKUP) { "备份内容超过 64MB，请减少视频源后再试" }
+        require(bytes.size <= MAX_BACKUP) { "备份内容超过 256MB，请减少视频源后再试" }
         val folder = client.ensureFolder(FOLDER_NAME)
         val folderId = folder.optString("id")
         val files = client.listFolder(folderId).optJSONArray("files") ?: JSONArray()
@@ -200,13 +254,19 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
             }
             targetName = candidate
         }
-        val uploaded = try { client.upload(folderId, targetName, bytes) } catch (e: Throwable) {
+        reportProgress("pack", 22, bytes.size.toLong(), bytes.size.toLong(), packStart, "压缩完成（" + (bytes.size / 1024) + " KB），开始上传…", true)
+        val uploadStart = System.currentTimeMillis()
+        val uploaded = try { client.upload(folderId, targetName, bytes) { sent, total ->
+            val pct = if (total > 0) 22 + ((sent * 73.0) / total).toInt() else 22
+            reportProgress("upload", pct, sent, total, uploadStart, "正在上传备份到蓝奏云…")
+        } } catch (e: Throwable) {
             throw IllegalStateException("上传备份失败：${errorMessage(e)}")
         }
         val m = meta()
         m.put("lastBackupAt", now).put("parts", c.parts).put("size", bytes.size.toLong())
             .put("remoteId", uploaded.optString("id")).put("name", targetName).put("folderId", folderId).put("username", client.username)
         saveMeta(m)
+        reportProgress("done", 100, bytes.size.toLong(), bytes.size.toLong(), uploadStart, "备份上传完成", true)
         return JSONObject().put("file", JSONObject().put("id", uploaded.optString("id")).put("name", targetName).put("sizeBytes", bytes.size.toLong()).put("time", ""))
             .put("lastBackupAt", now).put("parts", c.parts).put("summary", c.summary).put("folderId", folderId)
     }
@@ -246,11 +306,40 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
         JSONObject().put("autoBackup", enabled)
     }
 
-    fun login(username: String, password: String): JSONObject = synchronized(lock) { call {
-        client.login(username, password)
-        val folder = client.ensureFolder(FOLDER_NAME)
-        val m = meta(); m.put("folderId", folder.optString("id")); m.put("username", client.username); saveMeta(m)
-        status().put("folderId", folder.optString("id"))
+    fun loginByCookie(cookie: String): JSONObject = synchronized(lock) { call {
+        try {
+            client.loginByCookie(cookie)
+            var folderId = ""
+            try {
+                val folder = client.ensureFolder(FOLDER_NAME)
+                folderId = folder.optString("id")
+                val m = meta(); m.put("folderId", folderId); m.put("username", client.username); saveMeta(m)
+            } catch (_: Throwable) {
+                val m = meta(); m.put("username", client.username); saveMeta(m)
+            }
+            status().put("folderId", folderId)
+        } catch (e: Throwable) {
+            client.clearSession()
+            throw e
+        }
+    } }
+
+    fun login(username: String, password: String, captchaCode: String = ""): JSONObject = synchronized(lock) { call {
+        try {
+            client.login(username, password, captchaCode)
+            var folderId = ""
+            try {
+                val folder = client.ensureFolder(FOLDER_NAME)
+                folderId = folder.optString("id")
+                val m = meta(); m.put("folderId", folderId); m.put("username", client.username); saveMeta(m)
+            } catch (_: Throwable) {
+                val m = meta(); m.put("username", client.username); saveMeta(m)
+            }
+            status().put("folderId", folderId)
+        } catch (e: Throwable) {
+            client.clearSession()
+            throw e
+        }
     } }
 
     fun logout(): JSONObject = synchronized(lock) { call {
@@ -342,15 +431,21 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
             }
         }
         requireNotNull(target) { "云端文件夹里还没有可恢复的备份" }
-        val downloaded = client.downloadBytes(target.optString("id"))
-        require(downloaded.size <= MAX_BACKUP) { "云端备份超过 64MB" }
+        val dlStart = System.currentTimeMillis()
+        reportProgress("download", 0, 0L, target.optLong("sizeBytes", target.optLong("size", -1L)), dlStart, "正在连接云端下载备份…", true)
+        val downloaded = client.downloadBytes(target.optString("id")) { d, tot ->
+            val pct = if (tot > 0) (d * 78.0 / tot).toInt() else -1
+            reportProgress("download", if (pct < 0) 1 else pct, d, tot, dlStart, "正在从蓝奏云下载备份文件…")
+        }
+        require(downloaded.size <= MAX_BACKUP) { "云端备份超过 256MB" }
+        reportProgress("restore", 82, downloaded.size.toLong(), downloaded.size.toLong(), dlStart, "下载完成，正在解压并校验备份…", true)
         val bytes = unpackBackup(downloaded)
-        require(bytes.size <= MAX_BACKUP) { "云端备份解压后超过 64MB" }
+        require(bytes.size <= MAX_BACKUP) { "云端备份解压后超过 256MB" }
         val payload = JSONObject(String(bytes, Charsets.UTF_8).removePrefix("\uFEFF"))
         require(payload.optString("format") == FORMAT && payload.optInt("schema", 0) == SCHEMA) { "不是受支持的优幕云备份文件" }
         // 先完整校验，再开始覆盖本地数据，避免恢复一半才发现格式错误。
         val modulesBytes: ByteArray? = payload.optString("modulesBase64").takeIf { it.isNotBlank() }?.let {
-            val b = Base64.getDecoder().decode(it); require(b.size <= 32 * 1024 * 1024) { "视频源备份超过 32MB" }; b
+            val b = Compat.b64Decode(it); require(b.size <= 32 * 1024 * 1024) { "视频源备份超过 64MB" }; b
         }
         val liveObj = payload.optJSONObject("liveSources")
         if (liveObj != null) require(liveObj.optString("format") == "youmu-live-sources" && liveObj.optInt("schema") == 1) { "直播源备份格式无效" }
@@ -381,6 +476,30 @@ class CloudBackup(private val store: Store, private val modules: ModuleStore, pr
             val r = store.importViewingData(merged.toString(), true)
             result.put("history", r.optInt("history", 0)).put("favorites", r.optInt("favorites", 0)).put("progress", r.optInt("progress", 0))
         }
+        if (payload.has("localPlugins")) {
+            val arr = payload.optJSONArray("localPlugins") ?: JSONArray()
+            var okP = 0
+            var failP = 0
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                try {
+                    val b64 = it.optString("zipBase64")
+                    if (b64.isBlank()) { failP++; continue }
+                    reportProgress("restore", 90 + (i * 8 / maxOf(1, arr.length())), i.toLong(), arr.length().toLong(), System.currentTimeMillis(), "正在恢复本地插件（" + (i + 1) + "/" + arr.length() + "）：" + it.optString("name"), true)
+                    pluginCenter?.installLocal(b64, it.optString("fileName", it.optString("name", "plugin.zip")), false)
+                    okP++
+                } catch (_: Throwable) { failP++ }
+            }
+            result.put("localPlugins", okP).put("localPluginsFailed", failP)
+        }
+        val aiCfg = payload.optJSONObject("aiConfigs")
+        if (aiCfg != null) {
+            for (k in listOf("ygAiConfigsV2", "ygAiProfilesV1", "ygAiLastProvider")) {
+                if (aiCfg.has(k)) store.setSetting(k, aiCfg.opt(k))
+            }
+            result.put("aiConfigs", true)
+        }
+        reportProgress("done", 100, 1L, 1L, dlStart, "恢复完成", true)
         result.put("fileName", target.optString("name")).put("fileId", target.optString("id"))
     } }
 }

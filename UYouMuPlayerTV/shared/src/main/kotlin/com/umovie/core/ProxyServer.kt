@@ -9,7 +9,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.net.URLDecoder
-import java.util.Base64
 import java.util.concurrent.Executors
 
 class ProxyServer(private val androidPosterCompat: Boolean = false) {
@@ -106,10 +105,10 @@ class ProxyServer(private val androidPosterCompat: Boolean = false) {
     }
 
     private fun enc(s: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(s.toByteArray(Charsets.UTF_8))
+        Compat.b64UrlEncode(s.toByteArray(Charsets.UTF_8))
 
     private fun dec(s: String): String =
-        String(Base64.getUrlDecoder().decode(s), Charsets.UTF_8)
+        String(Compat.b64UrlDecode(s), Charsets.UTF_8)
 
     fun urlFor(url: String, referer: String?, headers: Map<String, String>?, playlist: String? = null, hls: Boolean = false, meterId:String? = null): String {
         val uri = url.toHttpUrlOrNull() ?: error("播放地址无效")
