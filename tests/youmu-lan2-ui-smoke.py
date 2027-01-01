@@ -89,6 +89,6 @@ with tempfile.TemporaryDirectory() as temp:
             assert page.evaluate('fixture.calls.some(c=>c[0]==="lan.action"&&c[1].all&&c[1].action==="delete")')
             print(f'PASS {width}x{height}: compact peer={ph}px group={h}px episode={eh}px; custom 50%/2 MB/s; pause/resume/stop and bulk actions (mock bridge)',flush=True)
             page.locator('.sheet.open [data-a=close]').click();page.wait_for_timeout(350)
-            page.locator('[aria-label="局域网复制与迁移"]').click();page.locator('#lan-recv').click();page.locator('.lan-peer').wait_for();assert page.locator('.lan-segment button[data-mode=receive]').evaluate('(e)=>e.classList.contains("active")');page.locator('.sheet.open [data-a=close]').click();page.wait_for_function('fixture.calls.some(c=>c[0]==="lan.stop")');print(f'PASS {width}x{height}: renamed download entry/icon, both sponsor links, LAN export/import pairing, replace mode, all/group/episode selection, copy/move/receive and stop (mock bridge)',flush=True)
+            page.locator('[aria-label="局域网复制与迁移"]').click();page.locator('#lan-recv').click();page.locator('.lan-peer').wait_for();assert page.locator('.lan-segment button[data-mode=receive]').evaluate('(e)=>e.classList.contains("active")');page.locator('.sheet.open [data-a=close]').click();page.wait_for_function('fixture.calls.some(c=>c[0]==="lan.stop")');print(f'PASS {width}x{height}: renamed download entry/icon, LAN export/import pairing, replace mode, all/group/episode selection, copy/move/receive and stop (mock bridge)',flush=True)
             page.close()
         browser.close()
