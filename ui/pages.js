@@ -4001,7 +4001,6 @@ Pages.settings = function (root) {
   var g4 = el('<div class="set-group"><div class="set-group-title">其他</div></div>');
   g4.appendChild(setItem({ icon: "info", label: "关于", arrow: true, onClick: function () { Router.push("about"); } }));
   var setAppUpdR31=setItem({icon:"info",label:"检查软件更新",sub:"获取远程公告与最新版本",arrow:true,onClick:function(){RemoteApp.check(true);}});setAppUpdR31.setAttribute("data-ym-dot","app");g4.appendChild(setAppUpdR31);
-  g4.appendChild(setItem({icon:"heart",label:"赞助",sub:"支持优幕的开发与维护",arrow:true,onClick:openSponsorSheet}));
   g.appendChild(g4);
   if(window.YMUpdateDots){YMUpdateDots.refreshSources(false);YMUpdateDots.refreshPlugins();YMUpdateDots.syncAll();}
   root.__resume=function(){Pages.settings(root);};
@@ -4410,13 +4409,6 @@ Pages.appearance = function(root){
   root.__appearanceTest={selectRemote:function(lid){selected="remote:"+lid;return ensureRemoteCss(findRemoteItem(lid)||{localId:lid,url:""},false).then(function(){draw();});},selected:function(){return selected;}};
 };
 
-function openSponsorSheet(){
-  var b=el('<div class="sponsor-panel"><div class="sponsor-tabs" role="tablist" aria-label="支付方式"><button role="tab" data-pay="wechat">微信支付</button><button role="tab" data-pay="alipay">支付宝</button></div><div class="sponsor-image"><img alt=""/></div><p class="sponsor-hint">自愿赞助 · 请核对收款人后付款</p><div class="sponsor-error" hidden>收款码加载失败，请确认软件资源完整。</div></div>');
-  var img=b.querySelector("img"),error=b.querySelector(".sponsor-error");
-  img.onload=function(){error.hidden=true;};img.onerror=function(){error.hidden=false;};
-  function select(pay){b.querySelectorAll("[data-pay]").forEach(function(t){var on=t.dataset.pay===pay;t.classList.toggle("active",on);t.setAttribute("aria-selected",String(on));});error.hidden=true;img.alt=pay==="wechat"?"微信收款码":"支付宝收款码";img.src=pay==="wechat"?"wechat-pay.png":"alipay-pay.jpg";}
-  b.querySelectorAll("[data-pay]").forEach(function(t){t.onclick=function(){select(t.dataset.pay);};});select("wechat");sheet({title:"赞助",body:b,center:true});
-}
 Pages.about = function (root) {
   root.innerHTML = '<div class="topbar"><button class="icon-btn" id="back">' + icon("back") +
     '</button><span class="topbar-title">关于</span></div>' +
@@ -4432,10 +4424,6 @@ Pages.about = function (root) {
   root.querySelector(".about-box").appendChild(setItem({icon:"history",label:"更新日志",sub:"查看各版本的更新内容",arrow:true,onClick:function(){Router.push("updateLog");}}));
   if(App.platform==="android"||App.platform==="windows")root.querySelector(".about-box").appendChild(setItem({icon:"list",label:"软件日志",sub:"查看闪退、异常与运行日志",arrow:true,onClick:function(){Router.push("logs");}}));
   root.querySelector(".about-box").appendChild(setItem({icon:"puzzle",label:"API 接口",sub:"查看、搜索、导出与运行软件全部 API 接口及 UI 组件接口",arrow:true,onClick:function(){Router.push("apiCenter");}}));
-  var support=el('<section class="about-support"><h3>支持作者</h3><p>优幕永久免费。赞助完全自愿，不影响任何功能，所得用于持续开发与维护。</p></section>');
-  var donate=setItem({icon:"heart",label:"赞助",sub:"查看微信 / 支付宝收款码",arrow:true,onClick:openSponsorSheet});support.appendChild(donate);
-  support.appendChild(setItem({icon:"link",label:"爱发电赞助",sub:"其他赞助方式（浏览器打开）",arrow:true,onClick:function(){externalLink("https://afdian.com/a/uaoan");}}));
-  root.querySelector(".about-box").appendChild(support);
   root.querySelector("#back").onclick = function () { Router.back(); };
 };
 

@@ -23,14 +23,6 @@ The entire interface and player are implemented in **HTML + CSS + JS**, running 
 > 
 > ⚠️ This project is for learning and technical research only. All media content comes from third-party video sources installed by the user. Please comply with local laws and regulations, and only access and cache content that you have the right to view and save. See the [Disclaimer](#Disclaimer) for details.
 
-## Sponsorship and Donation
-
-UYouMuPlayer is an open-source project maintained by an individual. It is permanently free and contains no paid features. If you find it helpful, you may scan the code to buy the developer a coffee. Donations are completely voluntary; they do not unlock features or affect functionality in any way. All proceeds will go toward ongoing application development and server maintenance.
-
-  ![WeChat Payment QR Code](ui/wechat-pay.png)
-    
-  ![Alipay QR Code](ui/alipay-pay.jpg)
-
 ## Interface Preview
 
 ### Windows Desktop
