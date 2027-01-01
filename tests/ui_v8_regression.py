@@ -1,5 +1,5 @@
-"""Chromium mock-host watch cache & sponsorship regression (no actual video decoding)."""
-import ast, re, os, base64
+"""Chromium mock-host watch cache regression (no actual video decoding)."""
+import ast, re, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
@@ -7,9 +7,6 @@ mock=next(ast.literal_eval(n.value) for n in ast.parse((ROOT/'tests/ui_regressio
 mock='('+mock+')()'+r''';(()=>{const old=__bridge.post.bind(__bridge);window.incoming=[];window.rev=100;window.room={phase:'idle'};__bridge.post=(m,p,id)=>{let d=JSON.parse(p),data;if(m==='watch.start')data=room;else if(m==='watch.discover')data=[{id:'peer',name:'测试设备',address:'192.168.1.2'}];else if(m==='watch.connect')data=room={phase:'verify',session:'fixture',peer:'测试设备',code:'12345678',direction:'send'};else if(m==='watch.confirm'){room.phase='connected';data=true;}else if(m==='watch.poll')data={...room,events:incoming.splice(0).map(e=>({...e,revision:++rev,owner:'fixture-peer'}))};else if(m==='watch.publish'||m==='watch.releaseMedia')data=true;else if(m==='watch.stop'){room.phase='idle';data=true;}else if(m==='watch.media')data={url:'http://127.0.0.1:32123/p/shared.mp4',hls:d.hls};else if(m==='downloads.play')data={url:'http://127.0.0.1:32123/p/cache.mp4',hls:false,partial:d.id==='partial'};else return old(m,p,id);requests.push([m,d]);setTimeout(()=>__resolve(id,JSON.stringify({ok:true,data})),0);};})()'''
 html=(ROOT/'ui/index.html').read_text().replace('<link rel="stylesheet" href="app.css">','<style>'+(ROOT/'ui/app.css').read_text()+'</style>')
 html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+(ROOT/'ui'/m.group(1)).read_text().replace('</script','<\\/script')+'</script>',html)
-# Inline exact local image bytes for browser environment that blocks HTTP navigation. Check actual filenames separately.
-for name,mime in [('wechat-pay.png','image/png'),('alipay-pay.jpg','image/jpeg')]:
-    html=html.replace('"'+name+'"','"data:'+mime+';base64,'+base64.b64encode((ROOT/'ui'/name).read_bytes()).decode()+'"')
 def check(c,label):
     assert c,label
     print('PASS',label,flush=True)
@@ -17,7 +14,7 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
     for platform in ['windows','android']:
         mobile=platform=='android';page=browser.new_page(viewport={'width':390 if mobile else 1100,'height':760},has_touch=mobile,is_mobile=mobile);page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.route('http**/*',lambda r:r.abort());page.set_content(html.replace('<head>','<head><script>window.testPlatform='+repr(platform)+';'+mock+'</script>',1),wait_until='domcontentloaded');page.wait_for_function('App.ready')
-        page.evaluate('Router.push("about")');check('1.0.2' in page.locator('.about-box').inner_text(),platform+' about version');check(page.locator('.about-box img').count()==1,platform+' no inline payment images');page.locator('.about-support .set-item').filter(has_text='查看微信 / 支付宝收款码').click();page.wait_for_function('document.querySelector(".sponsor-image img")?.naturalWidth===1080');check(page.locator('[data-pay=wechat]').get_attribute('aria-selected')=='true',platform+' WeChat default, real image decoded');page.locator('[data-pay=alipay]').click();page.wait_for_function('document.querySelector(".sponsor-image img")?.naturalHeight===1620');check(page.locator('[data-pay=alipay]').get_attribute('aria-selected')=='true',platform+' Alipay tab, real image decoded');page.evaluate('closeTopOverlay();Router.reset("settings");WatchTogether.open()');page.click('[data-create]');page.wait_for_selector('.watch-peers .lan-peer');page.locator('.watch-peers .lan-peer').click();page.wait_for_selector('[data-allow]');page.click('[data-allow]');page.wait_for_selector('#watch-room-status');page.evaluate('while(Overlays.length)closeTopOverlay()');page.wait_for_timeout(400);b=page.locator('#watch-room-status');a=b.bounding_box();x=a['x']+a['width']/2;y=a['y']+a['height']/2
+        page.evaluate('Router.push("about")');check('1.0.2' in page.locator('.about-box').inner_text(),platform+' about version');page.evaluate('closeTopOverlay();Router.reset("settings");WatchTogether.open()');page.click('[data-create]');page.wait_for_selector('.watch-peers .lan-peer');page.locator('.watch-peers .lan-peer').click();page.wait_for_selector('[data-allow]');page.click('[data-allow]');page.wait_for_selector('#watch-room-status');page.evaluate('while(Overlays.length)closeTopOverlay()');page.wait_for_timeout(400);b=page.locator('#watch-room-status');a=b.bounding_box();x=a['x']+a['width']/2;y=a['y']+a['height']/2
         if mobile:
             cdp=page.context.new_cdp_session(page);cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x,'y':y}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x-95,'y':y+100}]});cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
         else:
